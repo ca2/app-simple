@@ -50,7 +50,8 @@ namespace app_simple_application
          try
          {
             
-            file()->get_lines(m_straLine, "document://application/app-simple/application/application.txt");
+            //file()->get_lines(m_straLine, "document://application/app-simple/application/application.txt");
+             file()->get_lines(m_straLine, "cloud-app://application.txt");
             
          }
          catch (...)
