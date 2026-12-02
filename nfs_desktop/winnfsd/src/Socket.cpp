@@ -66,13 +66,47 @@ void CSocket::Close(void)
     }
 }
 
+static bool RecvAll(SOCKET sock, void * pBuffer, int nBytes)
+{
+    ::u8 * pOut = (::u8 *)pBuffer;
+    int nRemaining = nBytes;
+
+    while (nRemaining > 0) {
+        int nRead = recv(sock, (::i8 *)pOut, nRemaining, 0);
+        if (nRead <= 0) {
+            return false;
+        }
+        pOut += nRead;
+        nRemaining -= nRead;
+    }
+
+    return true;
+}
+
+static bool SendAll(SOCKET sock, const void * pBuffer, int nBytes)
+{
+    const ::u8 * pIn = (const ::u8 *)pBuffer;
+    int nRemaining = nBytes;
+
+    while (nRemaining > 0) {
+        int nSent = send(sock, (const_char_pointer)pIn, nRemaining, 0);
+        if (nSent <= 0) {
+            return false;
+        }
+        pIn += nSent;
+        nRemaining -= nSent;
+    }
+
+    return true;
+}
+
 void CSocket::Send(void)
 {
     if (m_Socket == INVALID_SOCKET)
         return;
 
     if (m_nType == SOCK_STREAM) {
-        send(m_Socket, (const_char_pointer )m_SocketStream.GetOutput(), m_SocketStream.GetOutputSize(), 0);
+        SendAll(m_Socket, m_SocketStream.GetOutput(), (int)m_SocketStream.GetOutputSize());
     } else if (m_nType == SOCK_DGRAM) {
         sendto(m_Socket, (const_char_pointer )m_SocketStream.GetOutput(), m_SocketStream.GetOutputSize(), 0, (struct sockaddr *)&m_RemoteAddr, sizeof(struct sockaddr));
     }
@@ -107,35 +141,67 @@ IOutputStream *CSocket::GetOutputStream(void)
 
 void CSocket::Run(void)
 {
-    int nSize, nBytes, fragmentHeaderMsb, fragmentHeaderLengthBytes;
-    unsigned long fragmentHeader;
+    int nSize, nBytes;
 
     nSize = sizeof(m_RemoteAddr);
 
     for (;;) {
         if (m_nType == SOCK_STREAM) {
-            // When using tcp we cannot ensure that everything we need is already
-            // received. When using RCP over TCP a fragment header is added to
-            // work around this. The MSB of the fragment header determines if the
-            // fragment is complete (not used here) and the remaining bits define the
-            // length of the rpc call (this is what we want)
-            nBytes = recv(m_Socket, (::i8 *)m_SocketStream.GetInput(), 4, MSG_PEEK);
+            // RFC 5531 Section 11: Record Marking Standard over TCP.
+            // Reassemble one or more fragments into m_SocketStream's input buffer,
+            // reserving the first 4 bytes for the synthesized record-marking header
+            // expected by CRPCServer::Process.
+            ::u8 * pBuf = m_SocketStream.GetInput();
+            ::u32 nMaxBuf = m_SocketStream.GetBufferSize();
+            ::u32 nTotalPayload = 0;
+            bool bLastFragment = false;
+            bool bOk = true;
 
-            // only if at least 4 bytes are availabe (the fragment header) we can continue
-            if (nBytes == 4){
-                m_SocketStream.SetInputSize(4);
-                m_SocketStream.Read(&fragmentHeader);
-                fragmentHeaderMsb = (int)(fragmentHeader & 0x80000000);
-                fragmentHeaderLengthBytes = (int)(fragmentHeader ^ 0x80000000) + 4;
-                while (nBytes != fragmentHeaderLengthBytes) {
-                    nBytes = recv(m_Socket, (::i8 *)m_SocketStream.GetInput(), fragmentHeaderLengthBytes, MSG_PEEK);
+            while (!bLastFragment) {
+                ::u8 hdrBytes[4];
+                if (!RecvAll(m_Socket, hdrBytes, 4)) {
+                    bOk = false;
+                    break;
                 }
-                nBytes = recv(m_Socket, (::i8 *)m_SocketStream.GetInput(), fragmentHeaderLengthBytes, 0);
+
+                ::u32 fragmentHeader =
+                    ((::u32)hdrBytes[0] << 24) |
+                    ((::u32)hdrBytes[1] << 16) |
+                    ((::u32)hdrBytes[2] << 8) |
+                    ((::u32)hdrBytes[3]);
+
+                bLastFragment = (fragmentHeader & 0x80000000u) != 0;
+                ::u32 nFragLen = fragmentHeader & 0x7FFFFFFFu;
+
+                if (nFragLen > nMaxBuf - 4 - nTotalPayload) {
+                    // Record exceeds buffer capacity; drop connection safely
+                    bOk = false;
+                    break;
+                }
+
+                if (nFragLen > 0) {
+                    if (!RecvAll(m_Socket, pBuf + 4 + nTotalPayload, (int)nFragLen)) {
+                        bOk = false;
+                        break;
+                    }
+                    nTotalPayload += nFragLen;
+                }
+            }
+
+            if (bOk && nTotalPayload > 0) {
+                ::u32 synthHeader = 0x80000000u | nTotalPayload;
+                pBuf[0] = (::u8)((synthHeader >> 24) & 0xFF);
+                pBuf[1] = (::u8)((synthHeader >> 16) & 0xFF);
+                pBuf[2] = (::u8)((synthHeader >> 8) & 0xFF);
+                pBuf[3] = (::u8)(synthHeader & 0xFF);
+                nBytes = (int)(4 + nTotalPayload);
             } else {
                 nBytes = 0;
             }
         } else if (m_nType == SOCK_DGRAM) {
             nBytes = recvfrom(m_Socket, (::i8 *)m_SocketStream.GetInput(), m_SocketStream.GetBufferSize(), 0, (struct sockaddr *)&m_RemoteAddr, &nSize);
+        } else {
+            nBytes = 0;
         }
 
 

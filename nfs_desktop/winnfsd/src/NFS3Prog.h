@@ -352,7 +352,8 @@ class CNFS3Prog : public CRPCProg
     ::u32 m_idThreadCleanup;
     HANDLE m_hThreadCleanup;
     ::pointer < ::parallelization::mutex > m_pmutexCleanup;
-    ::array < FILE_ITEM * > m_fileitemaCleanup;
+    ::array < ::u64 > m_filehandleaCleanup;
+    bool m_bStopCleanup = false;
 
     nfsstat3 ProcedureNULL(void);
     nfsstat3 ProcedureGETATTR(void);
@@ -418,6 +419,9 @@ class CNFS3Prog : public CRPCProg
     bool GetFileAttributesForNFS(FILE * pfile, const_char_pointer path, wcc_attr * pAttr);
     bool GetFileAttributesForNFS(FILE * pfile, tree_path_item<FILE_ITEM> * pfileitem, const_char_pointer path, fattr3 * pAttr);
     UINT32 FileTimeToPOSIX(FILETIME ft);
+    FILETIME POSIXToFileTime(const nfstime3 & t);
+    void CloseCachedFile(const_char_pointer path);
+    void FlushCachedFile(const_char_pointer path);
     //std::unordered_map<int, FILE*> unstableStorageFile1;
     //std::unordered_map<int, ::pointer < memory_file >> unstableStorageFile;
 };

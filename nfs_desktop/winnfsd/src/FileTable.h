@@ -5,6 +5,8 @@
 
 #include "tree_path_item.h"
 #include "OutputStream.h"
+#include <unordered_map>
+#include <stdio.h>
 class nfs_fh3;
 struct FILE_ITEM
 {
@@ -81,9 +83,14 @@ public:
 
    virtual tree_path_item <FILE_ITEM> * create_new_tree_path_item(tree_path_item<FILE_ITEM> * pitemParent, const ::scoped_string & scopedstr) override;
 
+   void LoadHandleTable();
+   void SaveHandleTableCompact();
+   void PersistAdd(::u64 handle, const ::scoped_string & scopedstrPath);
+   void PersistRename(::u64 handle, const ::scoped_string & scopedstrNewPath);
+   void PersistDelete(::u64 handle);
+   void UnregisterSubtree(tree_path_item<FILE_ITEM> * pitem);
 
-   //file_handle get_file_handle(const_char_pointer path);
-   ::string get_path_by_handle(unsigned long handle);
+   ::string get_path_by_handle(::u64 handle);
    tree_path_item<FILE_ITEM>* find_item_by_path(const ::scoped_string & scopedstr);
    bool _EraseItem(const ::scoped_string & scopedstr);
    void _RenameItem(const::scoped_string & scopedstrFrom, const ::scoped_string & scopedstrTo);
@@ -91,18 +98,18 @@ public:
    tree_path_item<FILE_ITEM>* get_item(const ::scoped_string & scopedstr);
 
 
-   ::array < tree_path_item < FILE_ITEM > * > m_treenodea;
-   //FILE_TABLE *m_pFirstTable, *m_pLastTable;
-   // ::u32 m_nTableSize;
-   // CACHE_LIST *m_pCacheList;
+   std::unordered_map<::u64, tree_path_item<FILE_ITEM>*> m_mapHandleToNode;
+   ::u64 m_uNextHandle = 1;
+   ::u64 m_uForcedHandle = 0;
+   bool m_bLoadingTable = false;
+   ::wstring m_wstrHandleFilePath;
+   FILE * m_pfileHandles = nullptr;
 
-   tree_path_item<FILE_ITEM>* get_item_by_handle(unsigned long handle);
-   //void PutItemInCache(FILE_ITEM *pItem);
+   tree_path_item<FILE_ITEM>* get_item_by_handle(::u64 handle);
 
 
    bool FileExists(const ::scoped_string & scopedstr);
    tree_path_item<FILE_ITEM> * get_item_by_path(const ::scoped_string & scopedstr);
-   //unsigned long get_file_handle(const ::scoped_string & scopedstr);
    file_handle get_file_handle(const ::scoped_string & scopedstr);
    ::file::path GetFilePath(file_handle handle);
    int RenameFile(const ::scoped_string & scopedstrFrom, const ::scoped_string & scopedstrTo);
@@ -134,6 +141,11 @@ public:
    tree_path_item<FILE_ITEM >* get_item_by_path(const ::scoped_string & scopedstr)
    {
       return m_pfiletable->get_item_by_path(scopedstr);
+
+   }
+   tree_path_item<FILE_ITEM >* get_item_by_handle(::u64 handle)
+   {
+      return m_pfiletable->get_item_by_handle(handle);
 
    }
    file_handle get_file_handle(const ::scoped_string & scopedstr)

@@ -124,11 +124,16 @@ void CServerSocket::Run(void)
         socket = accept(m_ServerSocket, (struct sockaddr *)&remoteAddr, &nSize);  //accept connection
 
         if (socket != INVALID_SOCKET) {
+            bool bAccepted = false;
             for (i = 0; i < m_nMaxNum; i++) {
                 if (!m_pSockets[i]->Active()) { //find an inactive CSocket
                     m_pSockets[i]->Open(socket, m_pListener, &remoteAddr);  //receive input data
+                    bAccepted = true;
                     break;
                 }
+            }
+            if (!bAccepted) {
+                closesocket(socket);
             }
         }
 

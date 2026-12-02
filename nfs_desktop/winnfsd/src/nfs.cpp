@@ -401,13 +401,13 @@ void nfs::start(std::vector<std::vector<::string>> paths)
 
 	bRESULT_SUCCESS = false;
 
-	if (ServerSockets[0].Open(PORTMAP_PORT, 3) && DatagramSockets[0].Open(PORTMAP_PORT)) { //start portmap daemon
+	if (ServerSockets[0].Open(PORTMAP_PORT, 16) && DatagramSockets[0].Open(PORTMAP_PORT)) { //start portmap daemon
 		PrintLog("Portmap daemon started\n");
 
-		if (ServerSockets[1].Open(NFS_PORT, 10) && DatagramSockets[1].Open(NFS_PORT)) { //start nfs daemon
+		if (ServerSockets[1].Open(NFS_PORT, 64) && DatagramSockets[1].Open(NFS_PORT)) { //start nfs daemon
          PrintLog("NFS daemon started\n");
 
-			if (ServerSockets[2].Open(MOUNT_PORT, 3) && DatagramSockets[2].Open(MOUNT_PORT)) { //start mount daemon
+			if (ServerSockets[2].Open(MOUNT_PORT, 16) && DatagramSockets[2].Open(MOUNT_PORT)) { //start mount daemon
             PrintLog("Mount daemon started\n");
 				bRESULT_SUCCESS = true;  //all daemon started
 			} else {

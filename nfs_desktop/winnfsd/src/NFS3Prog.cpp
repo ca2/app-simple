@@ -130,6 +130,12 @@ CNFS3Prog::CNFS3Prog(nfs * pnfs) : CRPCProg(pnfs)
 
 CNFS3Prog::~CNFS3Prog()
 {
+    m_bStopCleanup = true;
+    if (m_hThreadCleanup != NULL) {
+        WaitForSingleObject(m_hThreadCleanup, 2000);
+        CloseHandle(m_hThreadCleanup);
+        m_hThreadCleanup = NULL;
+    }
 }
 
 void CNFS3Prog::SetUserID(::u32 nUID, ::u32 nGID)
@@ -139,25 +145,70 @@ void CNFS3Prog::SetUserID(::u32 nUID, ::u32 nGID)
 }
 
 
+void CNFS3Prog::CloseCachedFile(const_char_pointer path)
+{
+    if (path == NULL) {
+        return;
+    }
+
+    _synchronous_lock synchronouslock(m_pmutexCleanup, m_pmutexCleanup, SYNCHRONOUS_LOCK_SUFFIX);
+    auto pfileitem = get_item_by_path(path);
+    if (pfileitem && pfileitem->m_t.m_pLastFile) {
+        fflush(pfileitem->m_t.m_pLastFile);
+        fclose(pfileitem->m_t.m_pLastFile);
+        pfileitem->m_t.m_pLastFile = nullptr;
+    }
+}
+
+
+void CNFS3Prog::FlushCachedFile(const_char_pointer path)
+{
+    if (path == NULL) {
+        return;
+    }
+
+    _synchronous_lock synchronouslock(m_pmutexCleanup, m_pmutexCleanup, SYNCHRONOUS_LOCK_SUFFIX);
+    auto pfileitem = get_item_by_path(path);
+    if (pfileitem && pfileitem->m_t.m_pLastFile) {
+        fflush(pfileitem->m_t.m_pLastFile);
+    }
+}
+
+
 void CNFS3Prog::RunCleanup()
 {
 
-   while (true) 
+   while (!m_bStopCleanup)
    {
 
       Sleep(1000);
 
+      if (m_bStopCleanup)
+      {
+         break;
+      }
+
       {
          _synchronous_lock synchronouslock(m_pmutexCleanup, m_pmutexCleanup, SYNCHRONOUS_LOCK_SUFFIX);
 
-         for (int i = 0; i < m_fileitemaCleanup.size(); )
+         for (int i = 0; i < m_filehandleaCleanup.size(); )
          {
 
-            auto pItem = m_fileitemaCleanup[i];
+            ::u64 handleId = m_filehandleaCleanup[i];
+            auto pNode = get_item_by_handle(handleId);
 
-            if (pItem == NULL)
+            if (pNode == NULL)
             {
-               m_fileitemaCleanup.erase_at(i);
+               m_filehandleaCleanup.erase_at(i);
+
+               continue;
+            }
+
+            auto pItem = &pNode->m_t;
+
+            if (pItem->m_pLastFile == nullptr)
+            {
+               m_filehandleaCleanup.erase_at(i);
 
                continue;
             }
@@ -165,16 +216,11 @@ void CNFS3Prog::RunCleanup()
             if (pItem->m_timeLastFile.elapsed() > 1_s)
             {
 
-               if (pItem->m_pLastFile)
-               {
+               fflush(pItem->m_pLastFile);
+               fclose(pItem->m_pLastFile);
+               pItem->m_pLastFile = nullptr;
 
-                  fclose(pItem->m_pLastFile);
-
-                  pItem->m_pLastFile = nullptr;
-
-               }
-
-               m_fileitemaCleanup.erase_at(i);
+               m_filehandleaCleanup.erase_at(i);
 
                continue;
 
@@ -186,16 +232,7 @@ void CNFS3Prog::RunCleanup()
 
       }
 
-      if (m_hThreadCleanup == NULL) 
-      {
-
-         break;
-
-      }
-
    }
-
-   m_hThreadCleanup = NULL;
 
 }
 
@@ -408,6 +445,9 @@ nfsstat3 CNFS3Prog::ProcedureSETATTR(void)
     obj_wcc.before.attributes_follow = GetFileAttributesForNFS(cStr, &obj_wcc.before.attributes);
 
     if (stat == NFS3_OK) {
+        CloseCachedFile(cStr);
+        ::wstring wstrPath(NfsProcessPath(cStr));
+
         if (new_attributes.mode.set_it) {
             nMode = 0;
 
@@ -416,47 +456,47 @@ nfsstat3 CNFS3Prog::ProcedureSETATTR(void)
             }
 
             // Always set read and write permissions (deliberately implemented this way)
-            // if ((new_attributes.mode.mode & 0x80) != 0) {
             nMode |= S_IWRITE;
-            // }
 
-            // S_IEXEC is not availabile on windows
-            // if ((new_attributes.mode.mode & 0x40) != 0) {
-            //     nMode |= S_IEXEC;
-            // }
-
-            if (_chmod(cStr, nMode) != 0) {
+            if (_wchmod(wstrPath.c_str(), nMode) != 0) {
                 stat = NFS3ERR_INVAL;
-            } else {
-
             }
-        }   
+        }
 
-        // deliberately not implemented because we cannot reflect uid/gid on windows (easliy)
+        // deliberately not implemented because we cannot reflect uid/gid on windows (easily)
         if (new_attributes.uid.set_it){}
         if (new_attributes.gid.set_it){}
 
-        // deliberately not implemented
-        if (new_attributes.mtime.set_it == SET_TO_CLIENT_TIME){}
-        if (new_attributes.atime.set_it == SET_TO_CLIENT_TIME){}
-
-        if (new_attributes.mtime.set_it == SET_TO_SERVER_TIME || new_attributes.atime.set_it == SET_TO_SERVER_TIME){
-            hFile = CreateFile(wstring(cStr), FILE_WRITE_ATTRIBUTES, FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
+        if (new_attributes.mtime.set_it != DONT_CHANGE || new_attributes.atime.set_it != DONT_CHANGE) {
+            hFile = CreateFileW(wstrPath.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
             if (hFile != INVALID_HANDLE_VALUE) {
                 GetSystemTime(&systemTime);
                 SystemTimeToFileTime(&systemTime, &fileTime);
-                if (new_attributes.mtime.set_it == SET_TO_SERVER_TIME){
-                    SetFileTime(hFile, NULL, NULL, &fileTime);
+                FILETIME ftAtime{}, ftMtime{};
+                const FILETIME * pAtime = NULL;
+                const FILETIME * pMtime = NULL;
+
+                if (new_attributes.atime.set_it == SET_TO_SERVER_TIME) {
+                    pAtime = &fileTime;
+                } else if (new_attributes.atime.set_it == SET_TO_CLIENT_TIME) {
+                    ftAtime = POSIXToFileTime(new_attributes.atime.atime);
+                    pAtime = &ftAtime;
                 }
-                if (new_attributes.atime.set_it == SET_TO_SERVER_TIME){
-                    SetFileTime(hFile, NULL, &fileTime, NULL);
+
+                if (new_attributes.mtime.set_it == SET_TO_SERVER_TIME) {
+                    pMtime = &fileTime;
+                } else if (new_attributes.mtime.set_it == SET_TO_CLIENT_TIME) {
+                    ftMtime = POSIXToFileTime(new_attributes.mtime.mtime);
+                    pMtime = &ftMtime;
                 }
+
+                SetFileTime(hFile, NULL, pAtime, pMtime);
+                CloseHandle(hFile);
             }
-            CloseHandle(hFile);
         }
 
-        if (new_attributes.size.set_it){
-            pFile = _fsopen(cStr, "r+b", _SH_DENYWR);
+        if (new_attributes.size.set_it) {
+            pFile = _wfsopen(wstrPath.c_str(), L"r+b", _SH_DENYNO);
             if (pFile != NULL) {
                 int filedes = _fileno(pFile);
                 _chsize_s(filedes, new_attributes.size.size);
@@ -671,12 +711,15 @@ nfsstat3 CNFS3Prog::ProcedureREAD(void)
     stat = CheckFile(cStr);
 
     if (stat == NFS3_OK) {
+        FlushCachedFile(cStr);
         data.SetSize(count);
-        pFile = _fsopen(cStr, "rb", _SH_DENYWR);
+        ::wstring wstrPath(NfsProcessPath(cStr));
+        pFile = _wfsopen(wstrPath.c_str(), L"rb", _SH_DENYNO);
 
         if (pFile != NULL) {
-            _fseeki64(pFile, offset, SEEK_SET) ;
+            _fseeki64(pFile, offset, SEEK_SET);
             count = (count3) fread(data.contents, sizeof(::i8), count, pFile);
+            data.length = count;
             eof = fgetc(pFile) == EOF;
             fclose(pFile);
         } else {
@@ -714,10 +757,10 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
    count3 count;
    stable_how stable;
    opaque data;
-   wcc_data file_wcc;
-   writeverf3 verf;
+   wcc_data file_wcc{};
+   writeverf3 verf = 0;
    nfsstat3 stat;
-   FILE * pFile;
+   FILE * pFile = nullptr;
 
    PrintLog("WRITE");
    bool validHandle = GetPath(path);
@@ -735,7 +778,11 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
     Read(&data);
     stat = CheckFile(cStr);
 
-    auto pfileitem = get_item_by_path(cStr);
+    auto pfileitem = cStr ? get_item_by_path(cStr) : nullptr;
+
+    if (stat == NFS3_OK && pfileitem == nullptr) {
+        stat = NFS3ERR_STALE;
+    }
 
     if (stat == NFS3_OK) {
        _synchronous_lock synchronouslock(m_pmutexCleanup, m_pmutexCleanup, SYNCHRONOUS_LOCK_SUFFIX);
@@ -743,9 +790,13 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
        if (!pfileitem->m_t.m_pLastFile)
        {
 
-          pfileitem->m_t.m_pLastFile = _fsopen(cStr, "r+b", _SH_DENYWR);
+          ::wstring wstrPath(NfsProcessPath(cStr));
+          pfileitem->m_t.m_pLastFile = _wfsopen(wstrPath.c_str(), L"r+b", _SH_DENYNO);
 
-          m_fileitemaCleanup.add(&pfileitem->m_t);
+          if (pfileitem->m_t.m_pLastFile)
+          {
+             m_filehandleaCleanup.add(pfileitem->m_t.handle.m_ll);
+          }
 
        }
 
@@ -753,94 +804,34 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
 
        pFile = pfileitem->m_t.m_pLastFile;
 
+       if (pFile != NULL) {
+           file_wcc.before.attributes_follow = GetFileAttributesForNFS(pFile, cStr, &file_wcc.before.attributes);
+           _fseeki64(pFile, offset, SEEK_SET);
+           count = (count3) fwrite(data.contents, sizeof(::i8), data.length, pFile);
 
-        if (stable == UNSTABLE) {
-            nfs_fh3 handle;
-            GetFileHandle(cStr, &handle);
-            int handleId = *(::u32 *)handle.contents;
+           if (stable != UNSTABLE) {
+               fflush(pFile);
+               _commit(_fileno(pFile));
+               stable = FILE_SYNC;
+           }
 
+           file_wcc.after.attributes_follow = GetFileAttributesForNFS(pFile, pfileitem, cStr, &file_wcc.after.attributes);
+       } else {
+           file_wcc.before.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.before.attributes);
+           ::i8 buffer[BUFFER_SIZE];
+           errno_t errorNumber = errno;
+           strerror_s(buffer, BUFFER_SIZE, errorNumber);
+           PrintLog(buffer);
 
+           if (errorNumber == 13) {
+               stat = NFS3ERR_ACCES;
+           } else {
+               stat = NFS3ERR_IO;
+           }
+           file_wcc.after.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.after.attributes);
+       }
 
-            ////if (unstableStorageFile1.count(handleId) == 0){
-            //   if (!pfileitem->m_t.m_pLastFile)
-            //   {
-
-            //      pfileitem->m_t.m_pLastFile = _fsopen(cStr, "r+b", _SH_DENYWR);
-
-            //   }
-            //   // pFile = _fsopen(cStr, "r+b", _SH_DENYWR);
-            //   pFile = pfileitem->m_t.m_pLastFile;
-            //    //if (pFile != NULL) {
-            //      // unstableStorageFile1.insert(std::make_pair(handleId, pFile));
-            //    //}
-            ////} else {
-            ////    pFile = unstableStorageFile1[handleId];
-            ////}
-
-            file_wcc.before.attributes_follow = GetFileAttributesForNFS(pFile, cStr, &file_wcc.before.attributes);
-
-            if (pFile != NULL) {
-                _fseeki64(pFile, offset, SEEK_SET);
-                count = (count3) fwrite(data.contents, sizeof(::i8), data.length, pFile);
-            } else {
-                ::i8 buffer[BUFFER_SIZE];
-                errno_t errorNumber = errno;
-                strerror_s(buffer, BUFFER_SIZE, errorNumber);
-                PrintLog(buffer);
-
-                if (errorNumber == 13) {
-                    stat = NFS3ERR_ACCES;
-                }
-                else {
-                    stat = NFS3ERR_IO;
-                }
-            }
-            // this should not be zero but a timestamp (process start time) instead
-            verf = system()->m_timeStart.m_iSecond;
-            // we can reuse this, because no physical write has happend
-            //file_wcc.after.attributes_follow = file_wcc.before.attributes_follow;
-            file_wcc.after.attributes_follow = GetFileAttributesForNFS(pFile,pfileitem, cStr, &file_wcc.after.attributes);
-        } else {
-
-            if (pFile != NULL) {
-               file_wcc.before.attributes_follow = GetFileAttributesForNFS(pFile, cStr, &file_wcc.before.attributes);
-                _fseeki64(pFile, offset, SEEK_SET) ;
-                ::memory m;
-                m.set_size(data.length);
-                fread(m.data(), sizeof(::i8), data.length, pFile);
-                if (memcmp(m.data(), data.contents, data.length) == 0)
-                {
-                   PrintLog(" ok ");
-                }
-                else
-                {
-                   _fseeki64(pFile, offset, SEEK_SET);
-                   count = (count3) fwrite(data.contents, sizeof(::i8), data.length, pFile);
-                   PrintLog(" written ");
-                }
-                file_wcc.after.attributes_follow = GetFileAttributesForNFS(pFile, pfileitem, cStr, &file_wcc.after.attributes);
-                //fclose(pFile);
-            } else {
-
-               file_wcc.before.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.before.attributes);
-                ::i8 buffer[BUFFER_SIZE];
-                errno_t errorNumber = errno;
-                strerror_s(buffer, BUFFER_SIZE, errorNumber);
-                PrintLog(buffer);
-
-                if (errorNumber == 13) {
-                    stat = NFS3ERR_ACCES;
-                } else {
-                    stat = NFS3ERR_IO;
-                }
-                file_wcc.after.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.after.attributes);
-
-            }
-
-            stable = FILE_SYNC;
-            verf = system()->m_timeStart.m_iSecond;
-
-        }
+       verf = system()->m_timeStart.m_iSecond;
     }
 
     Write(&stat);
@@ -863,7 +854,6 @@ nfsstat3 CNFS3Prog::ProcedureCREATE(void)
     post_op_attr obj_attributes;
     wcc_data dir_wcc;
     nfsstat3 stat;
-    FILE *pFile;
 
     PrintLog("CREATE");
     ::file::path dirName;
@@ -874,23 +864,34 @@ nfsstat3 CNFS3Prog::ProcedureCREATE(void)
 
     dir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.before.attributes);
 
-    pFile = _fsopen(path, "wb", _SH_DENYWR);
-       
-    if (pFile != NULL) {
-        fclose(pFile);
-        stat = NFS3_OK;
+    if (path == NULL) {
+        stat = NFS3ERR_STALE;
     } else {
-        ::i8 buffer[BUFFER_SIZE];
-        errno_t errorNumber = errno;
-        strerror_s(buffer, BUFFER_SIZE, errorNumber);
-        PrintLog(buffer);
+        CloseCachedFile(path);
+        ::wstring wstrPath(NfsProcessPath(path));
+        DWORD dwCreationDisposition = (how.mode == GUARDED || how.mode == EXCLUSIVE) ? CREATE_NEW : OPEN_ALWAYS;
+        HANDLE hNewFile = CreateFileW(wstrPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, dwCreationDisposition, FILE_ATTRIBUTE_NORMAL, NULL);
 
-        if (errorNumber == 2) {
-            stat = NFS3ERR_STALE;
-        } else if (errorNumber == 13) {
-            stat = NFS3ERR_ACCES;
+        if (hNewFile != INVALID_HANDLE_VALUE) {
+            if (how.mode == UNCHECKED && how.obj_attributes.size.set_it) {
+                LARGE_INTEGER liSize;
+                liSize.QuadPart = (LONGLONG)how.obj_attributes.size.size;
+                SetFilePointerEx(hNewFile, liSize, NULL, FILE_BEGIN);
+                SetEndOfFile(hNewFile);
+            }
+            CloseHandle(hNewFile);
+            stat = NFS3_OK;
         } else {
-            stat = NFS3ERR_IO;
+            DWORD dwErr = GetLastError();
+            if (dwErr == ERROR_FILE_EXISTS || dwErr == ERROR_ALREADY_EXISTS) {
+                stat = NFS3ERR_EXIST;
+            } else if (dwErr == ERROR_PATH_NOT_FOUND || dwErr == ERROR_FILE_NOT_FOUND) {
+                stat = NFS3ERR_STALE;
+            } else if (dwErr == ERROR_ACCESS_DENIED) {
+                stat = NFS3ERR_ACCES;
+            } else {
+                stat = NFS3ERR_IO;
+            }
         }
     }
 
@@ -932,7 +933,7 @@ nfsstat3 CNFS3Prog::ProcedureMKDIR(void)
 
     dir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.before.attributes);
 
-    int result = _mkdir(path);
+    int result = (path != NULL) ? _wmkdir(::wstring(NfsProcessPath(path)).c_str()) : -1;
 
     if (result == 0) {
         stat = NFS3_OK;
@@ -972,7 +973,7 @@ nfsstat3 CNFS3Prog::ProcedureSYMLINK(void)
     ::i8* path;
     post_op_fh3 obj;
     post_op_attr obj_attributes;
-    wcc_data dir_wcc;
+    wcc_data dir_wcc{};
     nfsstat3 stat;
 
     diropargs3 where;
@@ -987,6 +988,8 @@ nfsstat3 CNFS3Prog::ProcedureSYMLINK(void)
     path = GetFullPath(dirName, fileName);
 
     Read(&symlink);
+
+    dir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.before.attributes);
 
     _In_ LPSTR lpSymlinkFileName = path; // symlink (full path)
 
@@ -1045,10 +1048,35 @@ nfsstat3 CNFS3Prog::ProcedureSYMLINK(void)
 
 nfsstat3 CNFS3Prog::ProcedureMKNOD(void)
 {
-    //TODO
-    PrintLog("MKNOD");
+    diropargs3 where;
+    ftype3 type;
+    sattr3 attr;
+    specdata3 spec;
+    wcc_data dir_wcc{};
+    nfsstat3 stat = NFS3ERR_NOTSUPP;
 
-    return NFS3ERR_NOTSUPP;
+    PrintLog("MKNOD");
+    Read(&where);
+    Read(&type);
+
+    if (type == NF3CHR || type == NF3BLK) {
+        Read(&attr);
+        Read(&spec.specdata1);
+        Read(&spec.specdata2);
+    } else if (type == NF3SOCK || type == NF3FIFO) {
+        Read(&attr);
+    }
+
+    auto dirPath = GetFilePath(where.dir);
+    if (dirPath.has_character()) {
+        dir_wcc.before.attributes_follow = GetFileAttributesForNFS(dirPath.c_str(), &dir_wcc.before.attributes);
+        dir_wcc.after.attributes_follow = GetFileAttributesForNFS(dirPath.c_str(), &dir_wcc.after.attributes);
+    }
+
+    Write(&stat);
+    Write(&dir_wcc);
+
+    return stat;
 }
 
 nfsstat3 CNFS3Prog::ProcedureREMOVE(void)
@@ -1069,8 +1097,9 @@ nfsstat3 CNFS3Prog::ProcedureREMOVE(void)
     dir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.before.attributes);
 
     if (stat == NFS3_OK) {
-        DWORD fileAttr = GetFileAttributesA(path);
-        if ((fileAttr & FILE_ATTRIBUTE_DIRECTORY) && (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        CloseCachedFile(path);
+        DWORD fileAttr = GetFileAttributesW(::wstring(NfsProcessPath(path)).c_str());
+        if (fileAttr != INVALID_FILE_ATTRIBUTES && (fileAttr & FILE_ATTRIBUTE_DIRECTORY) && (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT)) {
             returnCode = EraseFolder(path);
             if (returnCode != 0) {
                 if (returnCode == ERROR_DIR_NOT_EMPTY) {
@@ -1112,6 +1141,7 @@ nfsstat3 CNFS3Prog::ProcedureRMDIR(void)
     dir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.before.attributes);
 
     if (stat == NFS3_OK) {
+        CloseCachedFile(path);
         returnCode = EraseFolder(path);
         if (returnCode != 0) {
             if (returnCode == ERROR_DIR_NOT_EMPTY) {
@@ -1154,9 +1184,14 @@ nfsstat3 CNFS3Prog::ProcedureRENAME(void)
     fromdir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirFromName.c_str(), &fromdir_wcc.before.attributes);
     todir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirToName.c_str(), &todir_wcc.before.attributes);
     
-    if (FileExists(pathTo)) {
-		DWORD fileAttr = GetFileAttributesA(pathTo);
-		if ((fileAttr & FILE_ATTRIBUTE_DIRECTORY) && (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    if (stat == NFS3_OK) {
+        CloseCachedFile(pathFrom);
+        CloseCachedFile(pathTo);
+    }
+
+    if (stat == NFS3_OK && FileExists(pathTo)) {
+		DWORD fileAttr = GetFileAttributesW(::wstring(NfsProcessPath(pathTo)).c_str());
+		if (fileAttr != INVALID_FILE_ATTRIBUTES && (fileAttr & FILE_ATTRIBUTE_DIRECTORY)) {
 			returnCode = EraseFolder(pathTo);
 			if (returnCode != 0) {
 				if (returnCode == ERROR_DIR_NOT_EMPTY) {
@@ -1164,11 +1199,6 @@ nfsstat3 CNFS3Prog::ProcedureRENAME(void)
 				} else {
 					stat = NFS3ERR_IO;
 				}
-			}
-		}
-		else {
-			if (!EraseFile(pathTo)) {
-				stat = NFS3ERR_IO;
 			}
 		}
     } 
@@ -1203,12 +1233,11 @@ nfsstat3 CNFS3Prog::ProcedureLINK(void)
 {
     PrintLog("LINK");
     ::file::path path;
-    diropargs3 link;
     ::file::path dirName;
     ::string fileName;
     nfsstat3 stat;
-    post_op_attr obj_attributes;
-    wcc_data dir_wcc;
+    post_op_attr obj_attributes{};
+    wcc_data dir_wcc{};
 
     bool validHandle = GetPath(path);
     const_char_pointer cStr = validHandle ? path.c_str() : NULL;
@@ -1216,17 +1245,26 @@ nfsstat3 CNFS3Prog::ProcedureLINK(void)
 
     ::i8 *linkFullPath = GetFullPath(dirName, fileName);
 
-    //TODO: Improve checks here, cStr may be NULL because handle is invalid
-    if (CreateHardLinkA(linkFullPath, cStr, NULL) == 0) {
-        stat = NFS3ERR_IO;
+    dir_wcc.before.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.before.attributes);
+
+    stat = CheckFile(cStr);
+    if (stat == NFS3_OK) {
+        if (linkFullPath == NULL) {
+            stat = NFS3ERR_STALE;
+        } else if (CreateHardLinkW(::wstring(NfsProcessPath(linkFullPath)).c_str(), ::wstring(NfsProcessPath(cStr)).c_str(), NULL) == 0) {
+            DWORD dwErr = GetLastError();
+            if (dwErr == ERROR_ALREADY_EXISTS || dwErr == ERROR_FILE_EXISTS) {
+                stat = NFS3ERR_EXIST;
+            } else if (dwErr == ERROR_ACCESS_DENIED) {
+                stat = NFS3ERR_ACCES;
+            } else {
+                stat = NFS3ERR_IO;
+            }
+        }
     }
-    stat = CheckFile(linkFullPath);
+
     if (stat == NFS3_OK) {
         obj_attributes.attributes_follow = GetFileAttributesForNFS(cStr, &obj_attributes.attributes);
-
-        if (!obj_attributes.attributes_follow) {
-            stat = NFS3ERR_IO;
-        }
     }
 
     dir_wcc.after.attributes_follow = GetFileAttributesForNFS((::i8*)dirName.c_str(), &dir_wcc.after.attributes);
@@ -1253,7 +1291,7 @@ nfsstat3 CNFS3Prog::ProcedureREADDIR(void)
     ::i8 filePath[MAXPATHLEN];
     ::i64 handle, nFound;
     struct _wfinddata_t fileinfo;
-    ::u32 i, j;
+    ::u32 i;
 
     PrintLog("READDIR");
     bool validHandle = GetPath(path);
@@ -1276,40 +1314,50 @@ nfsstat3 CNFS3Prog::ProcedureREADDIR(void)
 
     if (stat == NFS3_OK) {
         Write(&cookieverf);
-        sprintf_s(filePath, "%s\\*", cStr);
-        ::wstring wstrFilePath(filePath);
+        sprintf_s(filePath, "%s/*", cStr);
+        ::wstring wstrFilePath(NfsProcessPath(filePath));
         eof = true;
-        handle = _wfindfirst(wstrFilePath, &fileinfo);
+        handle = _wfindfirst(wstrFilePath.c_str(), &fileinfo);
         bFollows = true;
 
-        if (handle) {
+        if (handle != -1) {
             nFound = 0;
 
             for (i = (::u32)cookie; i > 0; i--) {
                 nFound = _wfindnext(handle, &fileinfo);
+                if (nFound != 0) {
+                    break;
+                }
             }
 
-            // TODO: Implement this workaround correctly with the
-            // count variable and not a fixed threshold of 10
             if (nFound == 0) {
-                j = 10;
+                // Overhead for status + dir_attributes + cookieverf + trailing bools (~120 bytes)
+                ::u32 nBytesUsed = 128;
+                bool bHasEntry = true;
 
-                do {
-                    Write(&bFollows); //value follows
-
+                while (bHasEntry) {
                     ::string strName(fileinfo.name);
-                    sprintf_s(filePath, "%s\\%s", cStr, strName.c_str());
+                    ::u32 nNameLen = (::u32)strName.size();
+                    ::u32 nPaddedName = (nNameLen + 3) & ~3u;
+                    ::u32 nEntrySize = 4 + 8 + 4 + nPaddedName + 8;
+
+                    if (nBytesUsed + nEntrySize > count && nBytesUsed > 128) {
+                        eof = false;
+                        break;
+                    }
+
+                    Write(&bFollows); //value follows
+                    sprintf_s(filePath, "%s/%s", cStr, strName.c_str());
                     fileid = get_file_handle(filePath).m_ll;
                     Write(&fileid); //file id
                     name.Set(strName);
                     Write(&name); //name
                     ++cookie;
                     Write(&cookie); //cookie
-                    if (--j == 0) {
-                        eof = false;
-                        break;
-                    }
-                } while (_wfindnext(handle, &fileinfo) == 0);
+                    nBytesUsed += nEntrySize;
+
+                    bHasEntry = (_wfindnext(handle, &fileinfo) == 0);
+                }
             }
 
             _findclose(handle);
@@ -1339,7 +1387,7 @@ nfsstat3 CNFS3Prog::ProcedureREADDIRPLUS(void)
     ::i8 filePath[MAXPATHLEN];
     ::i64 handle, nFound;
     struct _wfinddata_t fileinfo;
-    ::u32 i, j;
+    ::u32 i;
     bool bFollows;
 
     PrintLog("READDIRPLUS");
@@ -1364,25 +1412,40 @@ nfsstat3 CNFS3Prog::ProcedureREADDIRPLUS(void)
 
     if (stat == NFS3_OK) {
         Write(&cookieverf);
-        sprintf_s(filePath, "%s\\*", cStr);
-        handle = _wfindfirst(::wstring(filePath), &fileinfo);
+        sprintf_s(filePath, "%s/*", cStr);
+        handle = _wfindfirst(::wstring(NfsProcessPath(filePath)).c_str(), &fileinfo);
         eof = true;
 
-        if (handle) {
+        if (handle != -1) {
             nFound = 0;
 
             for (i = (::u32)cookie; i > 0; i--) {
                 nFound = _wfindnext(handle, &fileinfo);
-            }              
+                if (nFound != 0) {
+                    break;
+                }
+            }
 
             if (nFound == 0) {
                 bFollows = true;
-                j = 10;
+                // Reserve overhead for status + dir_attributes + cookieverf + trailing bools
+                ::u32 nBytesUsed = 128;
+                bool bHasEntry = true;
 
-                do {
-                    Write(&bFollows); //value follows
+                while (bHasEntry) {
                     ::string strName(fileinfo.name);
-                    sprintf_s(filePath, "%s\\%s", cStr, strName.c_str());
+                    ::u32 nNameLen = (::u32)strName.size();
+                    ::u32 nPaddedName = (nNameLen + 3) & ~3u;
+                    // Entry XDR size: bool(4) + fileid(8) + name(4+padded) + cookie(8) + post_op_attr(4+84) + post_op_fh3(4+4+64)
+                    ::u32 nEntrySize = 4 + 8 + 4 + nPaddedName + 8 + 88 + 72;
+
+                    if (nBytesUsed + nEntrySize > maxcount && nBytesUsed > 128) {
+                        eof = false;
+                        break;
+                    }
+
+                    Write(&bFollows); //value follows
+                    sprintf_s(filePath, "%s/%s", cStr, strName.c_str());
                     fileid = get_file_handle(filePath).m_ll;
                     Write(&fileid); //file id
                     name.Set(strName);
@@ -1393,12 +1456,10 @@ nfsstat3 CNFS3Prog::ProcedureREADDIRPLUS(void)
                     Write(&name_attributes);
                     name_handle.handle_follows = GetFileHandle(filePath, &name_handle.handle);
                     Write(&name_handle);
+                    nBytesUsed += nEntrySize;
 
-                    if (--j == 0) {
-                        eof = false;
-                        break;
-                    }
-                } while (_wfindnext(handle, &fileinfo) == 0);
+                    bHasEntry = (_wfindnext(handle, &fileinfo) == 0);
+                }
             }
 
             _findclose(handle);
@@ -1430,11 +1491,11 @@ nfsstat3 CNFS3Prog::ProcedureFSSTAT(void)
         obj_attributes.attributes_follow = GetFileAttributesForNFS(cStr, &obj_attributes.attributes);
 
         if (obj_attributes.attributes_follow
-            && GetDiskFreeSpaceExA(cStr, (PULARGE_INTEGER)&fbytes, (PULARGE_INTEGER)&tbytes, (PULARGE_INTEGER)&abytes)
+            && GetDiskFreeSpaceExW(::wstring(NfsProcessPath(cStr)).c_str(), (PULARGE_INTEGER)&abytes, (PULARGE_INTEGER)&tbytes, (PULARGE_INTEGER)&fbytes)
             ) {
-            //tfiles = 99999999999;
-            //ffiles = 99999999999;
-            //afiles = 99999999999;
+            tfiles = 1000000000ULL;
+            ffiles = 1000000000ULL;
+            afiles = 1000000000ULL;
             invarsec = 0;
         } else {
             stat = NFS3ERR_IO;
@@ -1556,11 +1617,9 @@ nfsstat3 CNFS3Prog::ProcedurePATHCONF(void)
 
 nfsstat3 CNFS3Prog::ProcedureCOMMIT(void)
 {
-    //::file::path path;
-    int handleId;
     offset3 offset;
     count3 count;
-    wcc_data file_wcc;
+    wcc_data file_wcc{};
     nfsstat3 stat;
     nfs_fh3 file;
     writeverf3 verf;
@@ -1572,54 +1631,38 @@ nfsstat3 CNFS3Prog::ProcedureCOMMIT(void)
 
     if (path.has_character()) {
         PrintLog(" %s ", path.c_str());
+    } else {
+        PrintLog(" File handle is invalid ");
     }
 
-    // offset and count are unused
-    // offset never was anything else than 0 in my tests
-    // count does not matter in the way COMMIT is implemented here
-    // to fulfill the spec this should be improved
     Read(&offset);
     Read(&count);
 
+    stat = CheckFile(cStr);
     file_wcc.before.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.before.attributes);
 
-    handleId = *(::u32*)file.contents;
+    if (stat == NFS3_OK) {
+        auto pfileitem = get_item_by_path(cStr);
 
-    {
+        _synchronous_lock synchronouslock(m_pmutexCleanup, m_pmutexCleanup, SYNCHRONOUS_LOCK_SUFFIX);
 
-       auto pfileitem = get_item_by_path(cStr);
-
-       _synchronous_lock synchronouslock(m_pmutexCleanup, m_pmutexCleanup, SYNCHRONOUS_LOCK_SUFFIX);
-
-       if (pfileitem->m_t.m_pLastFile)
-       {
-
-          fflush(pfileitem->m_t.m_pLastFile);
-
-          stat = NFS3_OK;
-       }
-       else
-       //}
-       //else if (unstableStorageFile[handleId] != NULL) 
-       //{
-       //   m_pnfs->file()->copy(cStr, unstableStorageFile[handleId]);
-       //    unstableStorageFile.erase(handleId);
-       //    stat = NFS3_OK;
-       //
-       //} else 
-       {
-          stat = NFS3ERR_IO;
-       }
-
+        if (pfileitem && pfileitem->m_t.m_pLastFile) {
+            fflush(pfileitem->m_t.m_pLastFile);
+            _commit(_fileno(pfileitem->m_t.m_pLastFile));
+        }
+        // If m_pLastFile is nullptr, RunCleanup already flushed & closed it to disk.
+        stat = NFS3_OK;
     }
 
     file_wcc.after.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.after.attributes);
 
     Write(&stat);
     Write(&file_wcc);
-    // verf should be the timestamp the server startet to notice reboots
-    verf = system()->m_timeStart.m_iSecond;;
-    Write(&verf);
+
+    if (stat == NFS3_OK) {
+        verf = system()->m_timeStart.m_iSecond;
+        Write(&verf);
+    }
 
     return stat;
 }
@@ -1905,17 +1948,16 @@ nfsstat3 CNFS3Prog::CheckFile(const_char_pointer fullPath)
 
    if (fullPath == NULL)
    {
-   
+
       return NFS3ERR_STALE;
-   
+
    }
 
    auto strFullPath = NfsProcessPath(fullPath);
 
-	//if (!FileExists(fullPath)) {
-	if (_access(strFullPath, 0) != 0) 
+   if (strFullPath.is_empty() || GetFileAttributesW(::wstring(strFullPath).c_str()) == INVALID_FILE_ATTRIBUTES)
    {
-   
+
       return NFS3ERR_NOENT;
 
    }
@@ -1926,15 +1968,14 @@ nfsstat3 CNFS3Prog::CheckFile(const_char_pointer fullPath)
 
 nfsstat3 CNFS3Prog::CheckFile(const_char_pointer directory, const_char_pointer fullPath)
 {
-    // FileExists will not work for the root of a drive, e.g. \\?\D:\, therefore check if it is a drive root with GetDriveType
     if (directory == NULL || (!FileExists(directory) && GetDriveTypeA(directory) < 2) || fullPath == NULL) {
         return NFS3ERR_STALE;
     }
-        
+
     if (!FileExists(fullPath)) {
         return NFS3ERR_NOENT;
     }
-        
+
     return NFS3_OK;
 }
 
@@ -1946,33 +1987,31 @@ bool CNFS3Prog::GetFileHandle(const_char_pointer path, nfs_fh3 *pObject)
 		PrintLog("no filehandle(path %s)", path);
 		return false;
 	}
-    auto err = memcpy_s(pObject->contents, NFS3_FHSIZE, &filehandle.m_ll, pObject->length);
-	if (err != 0) {
-		PrintLog(" err %d ", err);
-		return false;
-	}
+    if (pObject->contents == NULL || pObject->length < sizeof(filehandle.m_ll)) {
+        return false;
+    }
+    memset(pObject->contents, 0, pObject->length);
+    memcpy(pObject->contents, &filehandle.m_ll, sizeof(filehandle.m_ll));
 
     return true;
 }
 
 bool CNFS3Prog::GetFileAttributesForNFS(const_char_pointer path, wcc_attr *pAttr)
 {
-    struct stat data;
+    struct __stat64 data;
 
     if (path == NULL) {
         return false;
     }
 
-    if (stat(path, &data) != 0) {
+    auto strPath = NfsProcessPath(path);
+    if (_wstat64(::wstring(strPath).c_str(), &data) != 0) {
         return false;
     }
 
-    pAttr->size = data.st_size;
+    pAttr->size = (size3)data.st_size;
     pAttr->mtime.seconds = (::u32)data.st_mtime;
     pAttr->mtime.nseconds = 0;
-	// TODO: This needs to be tested (not called on my setup)
-	// This seems to be the changed time, not creation time.
-    //pAttr->ctime.seconds = data.st_ctime;
     pAttr->ctime.seconds = (::u32)data.st_mtime;
     pAttr->ctime.nseconds = 0;
 
@@ -2112,28 +2151,20 @@ bool CNFS3Prog::GetFileAttributesForNFS(const_char_pointer path, fattr3 *pAttr)
     }
 
     dwFlagsAndAttributes = 0;
-    if (fileAttr & FILE_ATTRIBUTE_DIRECTORY) {
+    if (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT) {
+        pAttr->type = NF3LNK;
+        dwFlagsAndAttributes = FILE_ATTRIBUTE_REPARSE_POINT | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+    }
+    else if (fileAttr & FILE_ATTRIBUTE_DIRECTORY) {
         pAttr->type = NF3DIR;
         dwFlagsAndAttributes = FILE_ATTRIBUTE_DIRECTORY | FILE_FLAG_BACKUP_SEMANTICS;
     }
-    else if (fileAttr & FILE_ATTRIBUTE_ARCHIVE) {
-        pAttr->type = NF3REG;
-        dwFlagsAndAttributes = FILE_ATTRIBUTE_ARCHIVE | FILE_FLAG_OVERLAPPED;
-    }
-    else if (fileAttr & FILE_ATTRIBUTE_NORMAL) {
-        pAttr->type = NF3REG;
-        dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED;
-    }
     else {
-        pAttr->type = 0;
+        pAttr->type = NF3REG;
+        dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL;
     }
 
-    if (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT) {
-        pAttr->type = NF3LNK;
-		dwFlagsAndAttributes = FILE_ATTRIBUTE_REPARSE_POINT | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
-    }
-
-	hFile = CreateFileW(wstrPath, FILE_READ_EA, FILE_SHARE_READ, NULL, OPEN_EXISTING, dwFlagsAndAttributes, NULL);
+    hFile = CreateFileW(wstrPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, dwFlagsAndAttributes, NULL);
 
     if (hFile == INVALID_HANDLE_VALUE) {
         return false;
@@ -2211,25 +2242,17 @@ bool CNFS3Prog::GetFileAttributesForNFS(FILE * pfile, tree_path_item<FILE_ITEM> 
    }
 
    dwFlagsAndAttributes = 0;
-   if (fileAttr & FILE_ATTRIBUTE_DIRECTORY) {
-      pAttr->type = NF3DIR;
-      dwFlagsAndAttributes = FILE_ATTRIBUTE_DIRECTORY | FILE_FLAG_BACKUP_SEMANTICS;
-   }
-   else if (fileAttr & FILE_ATTRIBUTE_ARCHIVE) {
-      pAttr->type = NF3REG;
-      dwFlagsAndAttributes = FILE_ATTRIBUTE_ARCHIVE | FILE_FLAG_OVERLAPPED;
-   }
-   else if (fileAttr & FILE_ATTRIBUTE_NORMAL) {
-      pAttr->type = NF3REG;
-      dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED;
-   }
-   else {
-      pAttr->type = 0;
-   }
-
    if (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT) {
       pAttr->type = NF3LNK;
       dwFlagsAndAttributes = FILE_ATTRIBUTE_REPARSE_POINT | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+   }
+   else if (fileAttr & FILE_ATTRIBUTE_DIRECTORY) {
+      pAttr->type = NF3DIR;
+      dwFlagsAndAttributes = FILE_ATTRIBUTE_DIRECTORY | FILE_FLAG_BACKUP_SEMANTICS;
+   }
+   else {
+      pAttr->type = NF3REG;
+      dwFlagsAndAttributes = FILE_ATTRIBUTE_NORMAL;
    }
 
    hFile = (HANDLE) _get_osfhandle(fileno(pfile));
@@ -2285,11 +2308,21 @@ UINT32 CNFS3Prog::FileTimeToPOSIX(FILETIME ft)
     date.LowPart = ft.dwLowDateTime;
 
     // 100-nanoseconds = milliseconds * 10000
-    adjust.QuadPart = 11644473600000 * 10000;
+    adjust.QuadPart = 11644473600000LL * 10000LL;
 
     // removes the diff between 1970 and 1601
     date.QuadPart -= adjust.QuadPart;
 
     // converts back from 100-nanoseconds to seconds
-    return (::u32)(date.QuadPart / 10000000);
+    return (::u32)(date.QuadPart / 10000000LL);
+}
+
+FILETIME CNFS3Prog::POSIXToFileTime(const nfstime3 & t)
+{
+    LARGE_INTEGER li;
+    li.QuadPart = ((LONGLONG)t.seconds * 10000000LL) + ((LONGLONG)t.nseconds / 100LL) + 116444736000000000LL;
+    FILETIME ft;
+    ft.dwLowDateTime = li.LowPart;
+    ft.dwHighDateTime = li.HighPart;
+    return ft;
 }

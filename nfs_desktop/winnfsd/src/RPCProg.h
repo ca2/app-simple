@@ -19,7 +19,8 @@ enum
 {
     PRC_OK,
     PRC_FAIL,
-    PRC_NOTIMP
+    PRC_NOTIMP,
+    PRC_PROGMISMATCH
 };
 
 typedef struct

@@ -86,6 +86,7 @@ void CMountProg::Export(const_char_pointer path, const_char_pointer pathAlias)
 	if (path != NULL && pathAlias != NULL) {
 		if (m_PathMap.count(pathAlias) == 0) {
 			m_PathMap[pathAlias] = path;
+         get_file_handle(path);
          PrintLog("Path #%i is: %s, path alias is: %s\n", m_PathMap.size(), path, pathAlias);
 		} else {
          PrintLog("Path %s with path alias %s already known\n", path, pathAlias);
@@ -178,7 +179,9 @@ void CMountProg::ProcedureMNT(void)
 		} else {
 			m_pOutStream->Write(NFS3_FHSIZE);  //length
 			m_pOutStream->Write(get_file_handle(path), NFS3_FHSIZE);  //fhandle
-			m_pOutStream->Write(0);  //flavor
+			m_pOutStream->Write(2);  //auth_flavors count
+			m_pOutStream->Write(0);  //AUTH_NONE
+			m_pOutStream->Write(1);  //AUTH_SYS
 		}
 
 		++m_nMountNum;
@@ -219,6 +222,7 @@ void CMountProg::ProcedureUMNT(void)
 void CMountProg::ProcedureEXPORT(void)
 {
 	PrintLog("EXPORT");
+	static const ::i8 zeroPad[4] = { 0, 0, 0, 0 };
 
 	for (auto &exportedPath : m_PathMap) {
 		const_char_pointer path = exportedPath.element1().c_str();
@@ -230,17 +234,16 @@ void CMountProg::ProcedureEXPORT(void)
 		int fillBytes = (length % 4);
 		if (fillBytes > 0) {
 			fillBytes = 4 - fillBytes;
-			m_pOutStream->Write(".", fillBytes);
+			m_pOutStream->Write(zeroPad, fillBytes);
 		}
 		// groups
 		m_pOutStream->Write(1);
 		m_pOutStream->Write(1);
 		m_pOutStream->Write("*", 1);
-		m_pOutStream->Write("...", 3);
+		m_pOutStream->Write(zeroPad, 3);
 		m_pOutStream->Write(0);
 	}
 
-	m_pOutStream->Write(0);
 	m_pOutStream->Write(0);
 }
 

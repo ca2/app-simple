@@ -136,8 +136,8 @@ int CRPCServer::Process(int nType, IInputStream *pInStream, IOutputStream *pOutS
     pOutStream->Write(header.XID);
     pOutStream->Write(REPLY);
     pOutStream->Write(MSG_ACCEPTED);
-    pOutStream->Write(header.verf.flavor);
-    pOutStream->Write(header.verf.length);
+    pOutStream->Write(0);  // AUTH_NONE verifier flavor
+    pOutStream->Write(0);  // verifier length 0
 
     if (nResult == PRC_FAIL) { //input data is truncated
         pOutStream->Write(GARBAGE_ARGS);
@@ -155,6 +155,11 @@ int CRPCServer::Process(int nType, IInputStream *pInStream, IOutputStream *pOutS
         if (nResult == PRC_NOTIMP) { //procedure is not implemented
             pOutStream->Seek(-4, SEEK_CUR);
             pOutStream->Write(PROC_UNAVAIL);
+        } else if (nResult == PRC_PROGMISMATCH) { //program version mismatch
+            pOutStream->Seek(-4, SEEK_CUR);
+            pOutStream->Write(PROG_MISMATCH);
+            pOutStream->Write(3);  // low version
+            pOutStream->Write(3);  // high version
         } else if (nResult == PRC_FAIL) { //input data is truncated
             pOutStream->Seek(-4, SEEK_CUR);
             pOutStream->Write(GARBAGE_ARGS);

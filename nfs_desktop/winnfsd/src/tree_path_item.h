@@ -89,7 +89,7 @@ public:
       for (auto & pitem : m_itema)
       {
 
-         if (pitem->m_t.name() == scopedstr)
+         if (_stricmp(pitem->m_t.name().c_str(), ::string(scopedstr).c_str()) == 0)
          {
 
             return pitem;
@@ -228,42 +228,76 @@ public:
 
    }
 
-   void __rename_item(const ::scoped_string & scopedstrTo,
-      const ::scoped_string & scopedstrFrom)
+   void reparent_item(tree_path_item * pitem, tree_path_item * pitemNewParent, const ::scoped_string & scopedstrNewName)
    {
 
-      erase_item_by_path(scopedstrFrom);
-      get_item(scopedstrTo);
+      if (!pitem || !pitemNewParent)
+      {
+
+         return;
+
+      }
+
+      if (pitem->m_pitemParent)
+      {
+
+         pitem->m_pitemParent->erase_child(pitem);
+
+      }
+
+      pitem->m_pitemParent = pitemNewParent;
+      pitem->m_t.m_strName = scopedstrNewName;
+      pitemNewParent->m_itema.add(pitem);
 
    }
+
+   void __rename_item(const ::scoped_string & scopedstrFrom,
+      const ::scoped_string & scopedstrTo)
+   {
+
+      auto pitem = find_item(scopedstrFrom);
+
+      if (!pitem)
+      {
+
+         return;
+
+      }
+
+      ::file::path pathTo(scopedstrTo);
+      ::string strNewName = pathTo.name();
+      ::file::path pathParent = pathTo.folder();
+
+      auto pitemNewParent = pathParent.has_character() ? get_item(pathParent) : this;
+
+      reparent_item(pitem, pitemNewParent, strNewName);
+
+   }
+
    void erase_item(tree_path_item * pitem)
    {
 
-      auto path = pitem->path();
+      if (pitem && pitem->m_pitemParent)
+      {
 
-      erase_item_by_path(path);
+         pitem->m_pitemParent->erase_child(pitem);
+
+      }
 
    }
+
    void erase_item_by_path(const ::scoped_string & scopedstr)
    {
+
       auto pitem = find_item(scopedstr);
 
       if (pitem && pitem->m_pitemParent)
       {
 
-         pitem->erase_child(pitem);
+         pitem->m_pitemParent->erase_child(pitem);
 
       }
-      //tree_path_item<FILE_ITEM>* node = findNodeFromRootWithPath(scopedstrAbsolutePath);
-      //if (node != NULL) {
-      //	//filesTree.erase(tree<FILE_ITEM>::iterator(node));
-    //     node->m_pitemParent->erase_child(::file::path(scopedstrAbsolutePath).name())
-      //}
-      //else {
-      //	//printf("Do not find node for path : %s\n", absolutePath);
-      //}
 
-      //DisplayTree(topNode.node, 0);
    }
 
    
