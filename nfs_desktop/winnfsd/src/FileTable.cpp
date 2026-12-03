@@ -881,17 +881,45 @@ int CFileTable::RenameFile(const ::scoped_string & scopedstrFrom, const ::scoped
    ::wstring wstrFrom(strPathFrom);
    ::wstring wstrTo(strPathTo);
 
-   if (MoveFileExW(wstrFrom.c_str(), wstrTo.c_str(), MOVEFILE_REPLACE_EXISTING) != 0)
+   // Clear read-only attribute on destination if present, as MoveFileExW fails with ERROR_ACCESS_DENIED otherwise.
+   DWORD dwToAttr = GetFileAttributesW(wstrTo.c_str());
+
+   if (dwToAttr != INVALID_FILE_ATTRIBUTES && (dwToAttr & FILE_ATTRIBUTE_READONLY))
    {
 
-      _RenameItem(strPathFrom, strPathTo);
-      return 0;
+      SetFileAttributesW(wstrTo.c_str(), dwToAttr & ~FILE_ATTRIBUTE_READONLY);
 
    }
 
-   DWORD dwErr = GetLastError();
+   // Retry briefly on ERROR_SHARING_VIOLATION / ERROR_ACCESS_DENIED caused by
+   // Windows Defender, Dropbox sync, or Search Indexer briefly scanning newly written temp files.
+   DWORD dwErr = 0;
 
-   if (dwErr == ERROR_ACCESS_DENIED || dwErr == ERROR_SHARING_VIOLATION)
+   for (int iAttempt = 0; iAttempt < 20; iAttempt++)
+   {
+
+      if (MoveFileExW(wstrFrom.c_str(), wstrTo.c_str(), MOVEFILE_REPLACE_EXISTING) != 0)
+      {
+
+         _RenameItem(strPathFrom, strPathTo);
+         return 0;
+
+      }
+
+      dwErr = GetLastError();
+
+      if (dwErr != ERROR_SHARING_VIOLATION && dwErr != ERROR_ACCESS_DENIED && dwErr != ERROR_LOCK_VIOLATION)
+      {
+
+         break;
+
+      }
+
+      Sleep(25);
+
+   }
+
+   if (dwErr == ERROR_ACCESS_DENIED || dwErr == ERROR_SHARING_VIOLATION || dwErr == ERROR_LOCK_VIOLATION)
    {
 
       return EACCES;
@@ -940,11 +968,27 @@ bool CFileTable::EraseFile(const ::scoped_string & scopedstr)
 
    }
 
-   if (DeleteFileW(wstrPath.c_str()) != 0)
+   for (int iAttempt = 0; iAttempt < 20; iAttempt++)
    {
 
-      _EraseItem(strPath);
-      return true;
+      if (DeleteFileW(wstrPath.c_str()) != 0)
+      {
+
+         _EraseItem(strPath);
+         return true;
+
+      }
+
+      DWORD dwErr = GetLastError();
+
+      if (dwErr != ERROR_SHARING_VIOLATION && dwErr != ERROR_ACCESS_DENIED && dwErr != ERROR_LOCK_VIOLATION)
+      {
+
+         break;
+
+      }
+
+      Sleep(25);
 
    }
 
@@ -976,15 +1020,33 @@ int CFileTable::EraseFolder(const ::scoped_string & scopedstr)
 
    }
 
-   if (RemoveDirectoryW(wstrPath.c_str()) != 0)
+   DWORD dwErr = 0;
+
+   for (int iAttempt = 0; iAttempt < 20; iAttempt++)
    {
 
-      _EraseItem(strPath);
-      return 0;
+      if (RemoveDirectoryW(wstrPath.c_str()) != 0)
+      {
+
+         _EraseItem(strPath);
+         return 0;
+
+      }
+
+      dwErr = GetLastError();
+
+      if (dwErr != ERROR_SHARING_VIOLATION && dwErr != ERROR_ACCESS_DENIED && dwErr != ERROR_LOCK_VIOLATION)
+      {
+
+         break;
+
+      }
+
+      Sleep(25);
 
    }
 
-   return (int)GetLastError();
+   return (int)dwErr;
 
 }
 
