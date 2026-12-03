@@ -89,6 +89,7 @@ public:
    void PersistRename(::u64 handle, const ::scoped_string & scopedstrNewPath);
    void PersistDelete(::u64 handle);
    void UnregisterSubtree(tree_path_item<FILE_ITEM> * pitem);
+   static ::u64 HashPath64(const ::scoped_string & scopedstrPath);
 
    ::string get_path_by_handle(::u64 handle);
    tree_path_item<FILE_ITEM>* find_item_by_path(const ::scoped_string & scopedstr);

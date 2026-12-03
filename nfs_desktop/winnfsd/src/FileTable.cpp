@@ -186,6 +186,51 @@ CFileTable::~CFileTable()
 }
 
 
+::u64 CFileTable::HashPath64(const ::scoped_string & scopedstrPath)
+{
+
+   ::string strNorm = NfsProcessPath(::string(scopedstrPath).c_str());
+
+   // 64-bit FNV-1a over ASCII-lowercased canonical UTF-8 path (Windows case-insensitive)
+   ::u64 h = 14695981039346656037ULL;
+
+   for (size_t i = 0; i < (size_t)strNorm.size(); i++)
+   {
+
+      unsigned char c = (unsigned char)strNorm[i];
+
+      if (c >= 'A' && c <= 'Z')
+      {
+
+         c = (unsigned char)(c - 'A' + 'a');
+
+      }
+
+      h ^= (::u64)c;
+      h *= 1099511628211ULL;
+
+   }
+
+   // SplitMix64 finalizer for strong avalanche
+   h ^= h >> 30;
+   h *= 0xbf58476d1ce4e5b9ULL;
+   h ^= h >> 27;
+   h *= 0x94d049bb133111ebULL;
+   h ^= h >> 31;
+
+   // Never return 0 (invalid handle) or small sequential IDs (< 0x10000)
+   if (h < 0x10000ULL)
+   {
+
+      h |= 0x8000000000000000ULL;
+
+   }
+
+   return h;
+
+}
+
+
 void CFileTable::LoadHandleTable()
 {
 
@@ -197,8 +242,21 @@ void CFileTable::LoadHandleTable()
    {
 
       char szLine[4096];
+      bool bValidVersion = false;
 
-      while (fgets(szLine, sizeof(szLine), fp) != nullptr)
+      if (fgets(szLine, sizeof(szLine), fp) != nullptr)
+      {
+
+         if (strncmp(szLine, "# v2", 4) == 0)
+         {
+
+            bValidVersion = true;
+
+         }
+
+      }
+
+      while (bValidVersion && fgets(szLine, sizeof(szLine), fp) != nullptr)
       {
 
          size_t len = strlen(szLine);
@@ -229,17 +287,10 @@ void CFileTable::LoadHandleTable()
          char * pEnd = nullptr;
          ::u64 handleId = _strtoui64(szLine + 2, &pEnd, 10);
 
-         if (handleId == 0 || pEnd == szLine + 2)
+         if (handleId < 0x10000ULL || pEnd == szLine + 2)
          {
 
             continue;
-
-         }
-
-         if (handleId >= m_uNextHandle)
-         {
-
-            m_uNextHandle = handleId + 1;
 
          }
 
@@ -255,11 +306,24 @@ void CFileTable::LoadHandleTable()
 
             }
 
-            ::file::path pathObj(strPath);
-            ::string strName = pathObj.name();
-            ::file::path pathParent = pathObj.folder();
+            auto iSlash = strPath.rear_find_index('/');
+            ::string strParent;
+            ::string strName;
+            if (iSlash >= 0) {
+               strParent = strPath.left(iSlash);
+               strName = strPath.substr(iSlash + 1);
+            } else {
+               strName = strPath;
+            }
 
-            auto * pParent = pathParent.has_character() ? CFileTree::get_item(pathParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
+            if (strName.is_empty())
+            {
+
+               continue;
+
+            }
+
+            auto * pParent = strParent.has_character() ? CFileTree::get_item(strParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
             auto * pExisting = pParent->find_child(strName);
 
             if (pExisting)
@@ -295,11 +359,24 @@ void CFileTable::LoadHandleTable()
             {
 
                auto * pNode = it->second;
-               ::file::path pathObj(strNewPath);
-               ::string strNewName = pathObj.name();
-               ::file::path pathNewParent = pathObj.folder();
+               auto iSlash = strNewPath.rear_find_index('/');
+               ::string strNewParent;
+               ::string strNewName;
+               if (iSlash >= 0) {
+                  strNewParent = strNewPath.left(iSlash);
+                  strNewName = strNewPath.substr(iSlash + 1);
+               } else {
+                  strNewName = strNewPath;
+               }
 
-               auto * pNewParent = pathNewParent.has_character() ? CFileTree::get_item(pathNewParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
+               if (strNewName.is_empty())
+               {
+
+                  continue;
+
+               }
+
+               auto * pNewParent = strNewParent.has_character() ? CFileTree::get_item(strNewParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
                auto * pTargetExisting = pNewParent->find_child(strNewName);
 
                if (pTargetExisting && pTargetExisting != pNode)
@@ -368,8 +445,10 @@ void CFileTable::SaveHandleTableCompact()
    if (fp != nullptr)
    {
 
-      // Sort by handle ID so parent nodes are written before children
-      std::vector<std::pair<::u64, tree_path_item<FILE_ITEM>*>> entries;
+      fprintf(fp, "# v2\n");
+
+      // Sort by path length so parent nodes are written before children
+      std::vector<std::pair<::string, ::u64>> entries;
       entries.reserve(m_mapHandleToNode.size());
 
       for (const auto & kv : m_mapHandleToNode)
@@ -378,26 +457,29 @@ void CFileTable::SaveHandleTableCompact()
          if (kv.second != nullptr)
          {
 
-            entries.push_back(kv);
+            ::string strPath = NfsProcessPath(kv.second->path().c_str());
+
+            if (strPath.has_character())
+            {
+
+               entries.push_back({ strPath, kv.first });
+
+            }
 
          }
 
       }
 
       std::sort(entries.begin(), entries.end(),
-         [](const auto & a, const auto & b) { return a.first < b.first; });
+         [](const auto & a, const auto & b) {
+            if (a.first.size() != b.first.size()) return a.first.size() < b.first.size();
+            return a.first < b.first;
+         });
 
       for (const auto & kv : entries)
       {
 
-         ::string strPath = NfsProcessPath(kv.second->path().c_str());
-
-         if (strPath.has_character())
-         {
-
-            fprintf(fp, "A %llu %s\n", (unsigned long long)kv.first, strPath.c_str());
-
-         }
+         fprintf(fp, "A %llu %s\n", (unsigned long long)kv.second, kv.first.c_str());
 
       }
 
@@ -539,19 +621,21 @@ tree_path_item <FILE_ITEM> * CFileTable::create_new_tree_path_item(tree_path_ite
 
    auto pitem = new tree_path_item <FILE_ITEM>(pitemParent, scopedstr);
 
-   ::u64 handle = (m_uForcedHandle != 0) ? m_uForcedHandle : m_uNextHandle++;
+   ::string strFullPath = NfsProcessPath(pitem->path().c_str());
+   ::u64 handle = (m_uForcedHandle != 0) ? m_uForcedHandle : HashPath64(strFullPath);
 
-   if (handle >= m_uNextHandle)
+   // Resolve any rare 64-bit hash collision
+   while (m_uForcedHandle == 0 && (handle < 0x10000ULL || m_mapHandleToNode.find(handle) != m_mapHandleToNode.end()))
    {
 
-      m_uNextHandle = handle + 1;
+      handle++;
 
    }
 
    pitem->m_t.handle.m_ll = handle;
    m_mapHandleToNode[handle] = pitem;
 
-   PersistAdd(handle, pitem->path());
+   PersistAdd(handle, strFullPath);
 
    return pitem;
 
@@ -707,11 +791,17 @@ void CFileTable::_RenameItem(const ::scoped_string & scopedstrFrom, const ::scop
 
    }
 
-   ::file::path pathTo(strTo);
-   ::string strNewName = pathTo.name();
-   ::file::path pathNewParent = pathTo.folder();
+   auto iSlash = strTo.rear_find_index('/');
+   ::string strNewParent;
+   ::string strNewName;
+   if (iSlash >= 0) {
+      strNewParent = strTo.left(iSlash);
+      strNewName = strTo.substr(iSlash + 1);
+   } else {
+      strNewName = strTo;
+   }
 
-   auto * pNewParent = pathNewParent.has_character() ? CFileTree::get_item(pathNewParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
+   auto * pNewParent = strNewParent.has_character() ? CFileTree::get_item(strNewParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
 
    CFileTree::reparent_item(pFrom, pNewParent, strNewName);
 
