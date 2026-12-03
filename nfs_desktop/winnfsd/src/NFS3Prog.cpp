@@ -812,10 +812,14 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
            if (stable != UNSTABLE) {
                fflush(pFile);
                _commit(_fileno(pFile));
+               fclose(pFile);
+               pfileitem->m_t.m_pLastFile = nullptr;
+               pFile = nullptr;
                stable = FILE_SYNC;
+               file_wcc.after.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.after.attributes);
+           } else {
+               file_wcc.after.attributes_follow = GetFileAttributesForNFS(pFile, pfileitem, cStr, &file_wcc.after.attributes);
            }
-
-           file_wcc.after.attributes_follow = GetFileAttributesForNFS(pFile, pfileitem, cStr, &file_wcc.after.attributes);
        } else {
            file_wcc.before.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.before.attributes);
            ::i8 buffer[BUFFER_SIZE];
@@ -1545,8 +1549,8 @@ nfsstat3 CNFS3Prog::ProcedureFSINFO(void)
             wtmult = 4096;
             dtpref = 8192;
             maxfilesize = 0x7FFFFFFFFFFFFFFF;
-            time_delta.seconds = 1;
-            time_delta.nseconds = 0;
+            time_delta.seconds = 0;
+            time_delta.nseconds = 100;
             properties = FSF3_LINK | FSF3_SYMLINK | FSF3_CANSETTIME;
         } else {
             stat = NFS3ERR_SERVERFAULT;
@@ -1649,8 +1653,10 @@ nfsstat3 CNFS3Prog::ProcedureCOMMIT(void)
         if (pfileitem && pfileitem->m_t.m_pLastFile) {
             fflush(pfileitem->m_t.m_pLastFile);
             _commit(_fileno(pfileitem->m_t.m_pLastFile));
+            fclose(pfileitem->m_t.m_pLastFile);
+            pfileitem->m_t.m_pLastFile = nullptr;
         }
-        // If m_pLastFile is nullptr, RunCleanup already flushed & closed it to disk.
+        // Closing here ensures NTFS finalizes ftLastWriteTime before we return file_wcc.after.
         stat = NFS3_OK;
     }
 
@@ -1998,22 +2004,42 @@ bool CNFS3Prog::GetFileHandle(const_char_pointer path, nfs_fh3 *pObject)
 
 bool CNFS3Prog::GetFileAttributesForNFS(const_char_pointer path, wcc_attr *pAttr)
 {
-    struct __stat64 data;
-
     if (path == NULL) {
         return false;
     }
 
     auto strPath = NfsProcessPath(path);
-    if (_wstat64(::wstring(strPath).c_str(), &data) != 0) {
+    ::wstring wstrPath(strPath);
+
+    DWORD fileAttr = GetFileAttributesW(wstrPath.c_str());
+    if (fileAttr == INVALID_FILE_ATTRIBUTES) {
         return false;
     }
 
-    pAttr->size = (size3)data.st_size;
-    pAttr->mtime.seconds = (::u32)data.st_mtime;
-    pAttr->mtime.nseconds = 0;
-    pAttr->ctime.seconds = (::u32)data.st_mtime;
-    pAttr->ctime.nseconds = 0;
+    DWORD dwFlags = FILE_ATTRIBUTE_NORMAL;
+    if (fileAttr & FILE_ATTRIBUTE_REPARSE_POINT) {
+        dwFlags = FILE_ATTRIBUTE_REPARSE_POINT | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS;
+    } else if (fileAttr & FILE_ATTRIBUTE_DIRECTORY) {
+        dwFlags = FILE_ATTRIBUTE_DIRECTORY | FILE_FLAG_BACKUP_SEMANTICS;
+    }
+
+    HANDLE hFile = CreateFileW(wstrPath.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, dwFlags, NULL);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+
+    BY_HANDLE_FILE_INFORMATION info{};
+    BOOL bOk = GetFileInformationByHandle(hFile, &info);
+    CloseHandle(hFile);
+
+    if (!bOk) {
+        return false;
+    }
+
+    ULONGLONG fileSize = ((ULONGLONG)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    pAttr->size = fileSize;
+    FileTimeToNFSTime(info.ftLastWriteTime, pAttr->mtime);
+    pAttr->ctime = pAttr->mtime;
 
     return true;
 }
@@ -2022,26 +2048,26 @@ bool CNFS3Prog::GetFileAttributesForNFS(const_char_pointer path, wcc_attr *pAttr
 
 bool CNFS3Prog::GetFileAttributesForNFS(FILE * pfile, const_char_pointer path, wcc_attr * pAttr)
 {
-   struct stat data;
+    if (path == NULL || pfile == NULL) {
+        return false;
+    }
 
-   if (path == NULL) {
-      return false;
-   }
+    HANDLE hFile = (HANDLE)_get_osfhandle(_fileno(pfile));
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return false;
+    }
 
-   if (fstat(fileno(pfile), &data) != 0) {
-      return false;
-   }
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(hFile, &info)) {
+        return false;
+    }
 
-   pAttr->size = data.st_size;
-   pAttr->mtime.seconds = (::u32)data.st_mtime;
-   pAttr->mtime.nseconds = 0;
-   // TODO: This needs to be tested (not called on my setup)
-   // This seems to be the changed time, not creation time.
-    //pAttr->ctime.seconds = data.st_ctime;
-   pAttr->ctime.seconds = (::u32)data.st_mtime;
-   pAttr->ctime.nseconds = 0;
+    ULONGLONG fileSize = ((ULONGLONG)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    pAttr->size = fileSize;
+    FileTimeToNFSTime(info.ftLastWriteTime, pAttr->mtime);
+    pAttr->ctime = pAttr->mtime;
 
-   return true;
+    return true;
 }
 
 
@@ -2197,13 +2223,9 @@ bool CNFS3Prog::GetFileAttributesForNFS(const_char_pointer path, fattr3 *pAttr)
     pAttr->rdev.specdata2 = 0;
     pAttr->fsid = 7; //NTFS //4; 
     pAttr->fileid = get_file_handle(path).m_ll;
-    pAttr->atime.seconds = FileTimeToPOSIX(lpFileInformation.ftLastAccessTime);
-    pAttr->atime.nseconds = 0;
-    pAttr->mtime.seconds = FileTimeToPOSIX(lpFileInformation.ftLastWriteTime);
-    pAttr->mtime.nseconds = 0;
-	// This seems to be the changed time, not creation time
-	pAttr->ctime.seconds = FileTimeToPOSIX(lpFileInformation.ftLastWriteTime);
-    pAttr->ctime.nseconds = 0;
+    FileTimeToNFSTime(lpFileInformation.ftLastAccessTime, pAttr->atime);
+    FileTimeToNFSTime(lpFileInformation.ftLastWriteTime, pAttr->mtime);
+    pAttr->ctime = pAttr->mtime;
 
     return true;
 }
@@ -2289,32 +2311,38 @@ bool CNFS3Prog::GetFileAttributesForNFS(FILE * pfile, tree_path_item<FILE_ITEM> 
    pAttr->rdev.specdata2 = 0;
    pAttr->fsid = 7; //NTFS //4; 
    pAttr->fileid = get_file_handle(path).m_ll;
-   pAttr->atime.seconds = FileTimeToPOSIX(lpFileInformation.ftLastAccessTime);
-   pAttr->atime.nseconds = 0;
-   pAttr->mtime.seconds = FileTimeToPOSIX(lpFileInformation.ftLastWriteTime);
-   pAttr->mtime.nseconds = 0;
-   // This seems to be the changed time, not creation time
-   pAttr->ctime.seconds = FileTimeToPOSIX(lpFileInformation.ftLastWriteTime);
-   pAttr->ctime.nseconds = 0;
+   FileTimeToNFSTime(lpFileInformation.ftLastAccessTime, pAttr->atime);
+   FileTimeToNFSTime(lpFileInformation.ftLastWriteTime, pAttr->mtime);
+   pAttr->ctime = pAttr->mtime;
 
    return true;
 }
 
 UINT32 CNFS3Prog::FileTimeToPOSIX(FILETIME ft)
 {
-    // takes the last modified date
+    nfstime3 t{};
+    FileTimeToNFSTime(ft, t);
+    return t.seconds;
+}
+
+void CNFS3Prog::FileTimeToNFSTime(FILETIME ft, nfstime3 & out)
+{
     LARGE_INTEGER date, adjust;
     date.HighPart = ft.dwHighDateTime;
     date.LowPart = ft.dwLowDateTime;
 
-    // 100-nanoseconds = milliseconds * 10000
-    adjust.QuadPart = 11644473600000LL * 10000LL;
+    // 100-nanoseconds between 1601-01-01 and 1970-01-01
+    adjust.QuadPart = 116444736000000000LL;
 
-    // removes the diff between 1970 and 1601
-    date.QuadPart -= adjust.QuadPart;
+    if (date.QuadPart <= adjust.QuadPart) {
+        out.seconds = 0;
+        out.nseconds = 0;
+        return;
+    }
 
-    // converts back from 100-nanoseconds to seconds
-    return (::u32)(date.QuadPart / 10000000LL);
+    LONGLONG diff = date.QuadPart - adjust.QuadPart;
+    out.seconds = (::u32)(diff / 10000000LL);
+    out.nseconds = (::u32)((diff % 10000000LL) * 100LL);
 }
 
 FILETIME CNFS3Prog::POSIXToFileTime(const nfstime3 & t)

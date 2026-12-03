@@ -419,6 +419,7 @@ class CNFS3Prog : public CRPCProg
     bool GetFileAttributesForNFS(FILE * pfile, const_char_pointer path, wcc_attr * pAttr);
     bool GetFileAttributesForNFS(FILE * pfile, tree_path_item<FILE_ITEM> * pfileitem, const_char_pointer path, fattr3 * pAttr);
     UINT32 FileTimeToPOSIX(FILETIME ft);
+    void FileTimeToNFSTime(FILETIME ft, nfstime3 & out);
     FILETIME POSIXToFileTime(const nfstime3 & t);
     void CloseCachedFile(const_char_pointer path);
     void FlushCachedFile(const_char_pointer path);
