@@ -27,6 +27,11 @@ nfs::~nfs()
       ServerSockets[i].Close();
    }
 
+   {
+      synchronous_lock synchronouslock(synchronization(), DEFAULT_SYNCHRONOUS_LOCK_SUFFIX);
+      FlushLogFile();
+   }
+
    //delete m_pfiletable;
 }
 
@@ -155,6 +160,58 @@ int nfs::get_mount_count()
 
 
 
+void nfs::FlushLogFile()
+{
+
+   if (m_strLogFileBuffer.is_empty())
+   {
+
+      return;
+
+   }
+
+   try
+   {
+
+      if (!m_pfileLog)
+      {
+
+         ::file::path pathFolder = directory_system()->home();
+
+         ::file::path path = pathFolder / "nfs_log.txt";
+
+         m_pfileLog = file()->get_file(path, ::file::e_open_create | ::file::e_open_write | ::file::e_open_no_truncate | ::file::e_open_share_deny_none);
+
+         if (m_pfileLog)
+         {
+
+            m_pfileLog->translate(0, ::e_seek_from_end);
+
+         }
+
+      }
+
+      if (m_pfileLog)
+      {
+
+         m_pfileLog->write(m_strLogFileBuffer, m_strLogFileBuffer.size());
+
+      }
+
+   }
+   catch (...)
+   {
+
+      m_pfileLog.release();
+
+   }
+
+   m_strLogFileBuffer.empty();
+   m_timeLastLogFlush.Now();
+
+}
+
+
 void nfs::Print(const ::scoped_string & scopedstr)
 {
 
@@ -173,29 +230,19 @@ void nfs::Print(const ::scoped_string & scopedstr)
 
    }
 
-   try
+   if (m_straLog.size() > 512)
    {
 
-      if (!m_pfileLog)
-      {
-
-         ::file::path pathFolder = directory_system()->home();
-
-         ::file::path path = pathFolder / "nfs_log.txt";
-
-         m_pfileLog = file()->get_file(path, ::file::e_open_create | ::file::e_open_write | ::file::e_open_no_truncate | ::file::e_open_share_deny_none);
-
-      }
-
-      m_pfileLog->translate(0, ::e_seek_from_end);
-
-      m_pfileLog->write(scopedstr, scopedstr.size());
+      m_straLog.erase_at(0, m_straLog.size() - 256);
 
    }
-   catch (...)
+
+   m_strLogFileBuffer += scopedstr;
+
+   if (m_strLogFileBuffer.size() >= 16384 || m_timeLastLogFlush.elapsed() > 500_ms)
    {
 
-      m_pfileLog.release();
+      FlushLogFile();
 
    }
 

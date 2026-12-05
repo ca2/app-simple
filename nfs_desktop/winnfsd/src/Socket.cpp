@@ -47,6 +47,13 @@ void CSocket::Open(SOCKET socket, ISocketListener *pListener, struct sockaddr_in
     }
 
     if (m_Socket != INVALID_SOCKET) {
+        if (m_nType == SOCK_STREAM) {
+            int nNoDelay = 1;
+            setsockopt(m_Socket, IPPROTO_TCP, TCP_NODELAY, (const char *)&nNoDelay, sizeof(nNoDelay));
+            int nBufSize = 1024 * 1024;
+            setsockopt(m_Socket, SOL_SOCKET, SO_RCVBUF, (const char *)&nBufSize, sizeof(nBufSize));
+            setsockopt(m_Socket, SOL_SOCKET, SO_SNDBUF, (const char *)&nBufSize, sizeof(nBufSize));
+        }
         m_bActive = true;
         m_hThread = (HANDLE)_beginthreadex(NULL, 0, ThreadProc, this, 0, &id);  //begin thread
     }

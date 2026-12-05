@@ -697,46 +697,85 @@ nfsstat3 CNFS3Prog::ProcedureREAD(void)
    ::file::path path;
     offset3 offset;
     count3 count;
-    post_op_attr file_attributes;
-    bool eof;
+    post_op_attr file_attributes{};
+    bool eof = false;
     opaque data;
     nfsstat3 stat;
-    FILE *pFile;
 
     PrintLog("READ");
     bool validHandle = GetPath(path);
     const_char_pointer cStr = validHandle ? path.c_str() : NULL;
     Read(&offset);
     Read(&count);
-    stat = CheckFile(cStr);
 
-    if (stat == NFS3_OK) {
-        FlushCachedFile(cStr);
-        data.SetSize(count);
+    if (cStr == NULL) {
+        stat = NFS3ERR_STALE;
+    } else {
         ::wstring wstrPath(NfsProcessPath(cStr));
-        pFile = _wfsopen(wstrPath.c_str(), L"rb", _SH_DENYNO);
+        HANDLE hFile = CreateFileW(
+            wstrPath.c_str(),
+            GENERIC_READ | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            NULL,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            NULL);
 
-        if (pFile != NULL) {
-            _fseeki64(pFile, offset, SEEK_SET);
-            count = (count3) fread(data.contents, sizeof(::i8), count, pFile);
-            data.length = count;
-            eof = fgetc(pFile) == EOF;
-            fclose(pFile);
+        if (hFile != INVALID_HANDLE_VALUE) {
+            BY_HANDLE_FILE_INFORMATION info{};
+            ULONGLONG fileSize = 0;
+            if (GetFileInformationByHandle(hFile, &info)) {
+                fileSize = ((ULONGLONG)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+                fattr3 & attr = file_attributes.attributes;
+                attr.type = (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ? NF3LNK
+                    : ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? NF3DIR : NF3REG);
+                attr.mode = 0x49 | 0x124 | 0x92;
+                attr.nlink = info.nNumberOfLinks;
+                attr.uid = m_nUID;
+                attr.gid = m_nGID;
+                attr.size = fileSize;
+                attr.used = fileSize;
+                attr.rdev.specdata1 = 0;
+                attr.rdev.specdata2 = 0;
+                attr.fsid = 7;
+                attr.fileid = get_file_handle(cStr).m_ll;
+                FileTimeToNFSTime(info.ftLastAccessTime, attr.atime);
+                FileTimeToNFSTime(info.ftLastWriteTime, attr.mtime);
+                attr.ctime = attr.mtime;
+                file_attributes.attributes_follow = true;
+            }
+
+            data.SetSize(count);
+            LARGE_INTEGER liOffset{};
+            liOffset.QuadPart = (LONGLONG)offset;
+            DWORD dwRead = 0;
+
+            if (SetFilePointerEx(hFile, liOffset, NULL, FILE_BEGIN) &&
+                (count == 0 || ReadFile(hFile, data.contents, count, &dwRead, NULL))) {
+                count = (count3)dwRead;
+                data.length = count;
+                eof = ((offset + (offset3)dwRead) >= fileSize);
+                stat = NFS3_OK;
+            } else {
+                DWORD dwErr = GetLastError();
+                stat = (dwErr == ERROR_ACCESS_DENIED) ? NFS3ERR_ACCES : NFS3ERR_IO;
+            }
+
+            CloseHandle(hFile);
         } else {
-            ::i8 buffer[BUFFER_SIZE];
-            errno_t errorNumber = errno;
-            strerror_s(buffer, BUFFER_SIZE, errorNumber);
-            PrintLog(buffer);
-
-            if (errorNumber == 13) {
+            DWORD dwErr = GetLastError();
+            if (dwErr == ERROR_ACCESS_DENIED) {
                 stat = NFS3ERR_ACCES;
+            } else if (dwErr == ERROR_FILE_NOT_FOUND || dwErr == ERROR_PATH_NOT_FOUND) {
+                stat = NFS3ERR_NOENT;
             } else {
                 stat = NFS3ERR_IO;
             }
+            if (stat != NFS3ERR_NOENT) {
+                file_attributes.attributes_follow = GetFileAttributesForNFS(cStr, &file_attributes.attributes);
+            }
         }
     }
-
-    file_attributes.attributes_follow = GetFileAttributesForNFS(cStr, &file_attributes.attributes);
 
     Write(&stat);
     Write(&file_attributes);
@@ -775,16 +814,14 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
 }
 #endif
     Read(&data);
-    stat = CheckFile(cStr);
 
-    if (stat == NFS3_OK) {
-        CloseCachedFile(cStr);
-        file_wcc.before.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.before.attributes);
-
+    if (cStr == NULL) {
+        stat = NFS3ERR_STALE;
+    } else {
         ::wstring wstrPath(NfsProcessPath(cStr));
         HANDLE hFile = CreateFileW(
             wstrPath.c_str(),
-            GENERIC_WRITE,
+            GENERIC_WRITE | FILE_READ_ATTRIBUTES,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             NULL,
             OPEN_EXISTING,
@@ -792,6 +829,16 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
             NULL);
 
         if (hFile != INVALID_HANDLE_VALUE) {
+            BY_HANDLE_FILE_INFORMATION infoBefore{};
+            DWORD nLinks = 1;
+            if (GetFileInformationByHandle(hFile, &infoBefore)) {
+                file_wcc.before.attributes_follow = true;
+                file_wcc.before.attributes.size = ((ULONGLONG)infoBefore.nFileSizeHigh << 32) | infoBefore.nFileSizeLow;
+                FileTimeToNFSTime(infoBefore.ftLastWriteTime, file_wcc.before.attributes.mtime);
+                file_wcc.before.attributes.ctime = file_wcc.before.attributes.mtime;
+                nLinks = infoBefore.nNumberOfLinks;
+            }
+
             LARGE_INTEGER liOffset{};
             liOffset.QuadPart = (LONGLONG)offset;
             DWORD dwWritten = 0;
@@ -804,13 +851,39 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
                 count = (count3)dwWritten;
                 if (stable != UNSTABLE) {
                     FlushFileBuffers(hFile);
-                    stable = FILE_SYNC;
                 }
+                // Report FILE_SYNC even for UNSTABLE writes (RFC 1813 permits committing
+                // to a higher stability level). This prevents OpenBSD's nfs_flush() from
+                // accumulating thousands of B_NEEDCOMMIT buffers and re-sending the entire
+                // file as synchronous FILE_SYNC writes after its small COMMIT vector fills.
+                stable = FILE_SYNC;
+                stat = NFS3_OK;
             }
 
             // Close immediately so NTFS finalizes ftLastWriteTime and size
             // before file_wcc.after is read and returned to the client.
             CloseHandle(hFile);
+
+            WIN32_FILE_ATTRIBUTE_DATA fadAfter{};
+            if (GetFileAttributesExW(wstrPath.c_str(), GetFileExInfoStandard, &fadAfter)) {
+                fattr3 & attr = file_wcc.after.attributes;
+                attr.type = (fadAfter.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ? NF3LNK
+                    : ((fadAfter.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? NF3DIR : NF3REG);
+                attr.mode = 0x49 | 0x124 | 0x92;
+                attr.nlink = nLinks;
+                attr.uid = m_nUID;
+                attr.gid = m_nGID;
+                attr.size = ((ULONGLONG)fadAfter.nFileSizeHigh << 32) | fadAfter.nFileSizeLow;
+                attr.used = attr.size;
+                attr.rdev.specdata1 = 0;
+                attr.rdev.specdata2 = 0;
+                attr.fsid = 7;
+                attr.fileid = get_file_handle(cStr).m_ll;
+                FileTimeToNFSTime(fadAfter.ftLastAccessTime, attr.atime);
+                FileTimeToNFSTime(fadAfter.ftLastWriteTime, attr.mtime);
+                attr.ctime = attr.mtime;
+                file_wcc.after.attributes_follow = true;
+            }
         } else {
             DWORD dwErr = GetLastError();
             if (dwErr == ERROR_ACCESS_DENIED) {
@@ -822,7 +895,6 @@ nfsstat3 CNFS3Prog::ProcedureWRITE1(void)
             }
         }
 
-        file_wcc.after.attributes_follow = GetFileAttributesForNFS(cStr, &file_wcc.after.attributes);
         verf = system()->m_timeStart.m_iSecond;
     }
 

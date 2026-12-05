@@ -58,6 +58,8 @@ public:
 
    ::string_array_base m_straLog;
    ::string m_strBuffer;
+   ::string m_strLogFileBuffer;
+   class ::time m_timeLastLogFlush;
    ::file_pointer                                 m_pfileLog;
 
 
@@ -67,6 +69,7 @@ public:
    ~nfs() override;
 
    virtual void Print(const ::scoped_string & scopedstr);
+   void FlushLogFile();
 
 
    bool include_hostname_in_configuration_path() override;
