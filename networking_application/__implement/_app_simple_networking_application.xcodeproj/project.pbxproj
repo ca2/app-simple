@@ -63,6 +63,10 @@
 		BEE45FE2C2CE46210E7BE6E2 /* libnano_graphics_quartz2d.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = F2CD7A1B3AD579CDA9677ADA /* libnano_graphics_quartz2d.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		8FBF45811FCF34B881F394D6 /* liboperating_ambient_macos.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = B95C6667A1A7C999DDE47BF6 /* liboperating_ambient_macos.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		6FBE30406A510BCC74478789 /* libnode_macos.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 92B630014A45F63AA34AB3F6 /* libnode_macos.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		3BBDEA50CA6E4363A42F0D26 /* libappkit.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 0521642A61A44EDCB5EB84FE /* libappkit.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		DE817E4E8A0F4EA4A3B0DCD6 /* libcore_foundation.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 94B1F4C9867742AC9080A1EF /* libcore_foundation.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		D8B69FD16D9C4397B2B1308E /* libcore_graphics.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = B8A0256482EE413B89388C37 /* libcore_graphics.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		CD48E2D4A7D44693B26ECEFF /* libnano2d.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 94B29F7F708242799B3BEA29 /* libnano2d.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -327,6 +331,10 @@
 			dstPath = "";
 			dstSubfolderSpec = 6;
 			files = (
+				3BBDEA50CA6E4363A42F0D26 /* libappkit.dylib in Embed Libraries */,
+				DE817E4E8A0F4EA4A3B0DCD6 /* libcore_foundation.dylib in Embed Libraries */,
+				D8B69FD16D9C4397B2B1308E /* libcore_graphics.dylib in Embed Libraries */,
+				CD48E2D4A7D44693B26ECEFF /* libnano2d.dylib in Embed Libraries */,
 				78459658EA2382793254F785 /* libacme_posix.dylib in Embed Libraries */,
 				8DD463AC86D5EF95F7FBAA3B /* libdraw2d_quartz2d.dylib in Embed Libraries */,
 				7CBC3A9298937AAEF21C0138 /* libinnate_ui_appkit.dylib in Embed Libraries */,
@@ -435,6 +443,10 @@
 		F2CD7A1B3AD579CDA9677ADA /* libnano_graphics_quartz2d.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libnano_graphics_quartz2d.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		92B630014A45F63AA34AB3F6 /* libnode_macos.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libnode_macos.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		D90920CA88C62DF4B9333B10 /* app_simple_networking_application.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = app_simple_networking_application.xcodeproj; path = ../app_simple_networking_application.xcodeproj; sourceTree = SOURCE_ROOT; };
+		0521642A61A44EDCB5EB84FE /* libappkit.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libappkit.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		94B1F4C9867742AC9080A1EF /* libcore_foundation.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libcore_foundation.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		B8A0256482EE413B89388C37 /* libcore_graphics.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libcore_graphics.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		94B29F7F708242799B3BEA29 /* libnano2d.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libnano2d.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -467,6 +479,10 @@
 		3109524D226DCBDA2BB79585 = {
 			isa = PBXGroup;
 			children = (
+				0521642A61A44EDCB5EB84FE /* libappkit.dylib */,
+				94B1F4C9867742AC9080A1EF /* libcore_foundation.dylib */,
+				B8A0256482EE413B89388C37 /* libcore_graphics.dylib */,
+				94B29F7F708242799B3BEA29 /* libnano2d.dylib */,
 				D90920CA88C62DF4B9333B10 /* app_simple_networking_application.xcodeproj */,
 				B74D91687EAE6C373C21075E /* crypto_openssl.xcodeproj */,
 				CAE5208A58456EBBE9A044F9 /* database_sqlite3.xcodeproj */,
@@ -697,7 +713,7 @@
 				B92D0D9BD33481B661091E14 /* Frameworks */,
 				387623DE1A2693EBFADEFCCE /* Resources */,
 				EE78DFAE4B02641888131CFB /* Embed Libraries */,
-				EB4BA39A27D7F47C025C1DD2 /* ShellScript */,
+				EB4BA39A27D7F47C025C1DD2 /* Stage Xcode Payload */,
 			);
 			buildRules = (
 			);
@@ -1015,30 +1031,22 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		EB4BA39A27D7F47C025C1DD2 /* ShellScript */ = {
+		EB4BA39A27D7F47C025C1DD2 /* Stage Xcode Payload */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
+			files = ();
 			inputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/$(EXECUTABLE_FOLDER_PATH)/$(EXECUTABLE_NAME)",
-				"$(WorkspaceDir)/output_copy.txt",
-				"$(SRCROOT)/input.xcfilelist",
-				$HOME/code/operating_system/tool/bin/application_build_helper,
-				$HOME/code/operating_system/tool/bin/_on_after_build_executable,
+				"$(WorkspaceDir)/../operating_system/tool/bin/application_build_helper",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)",
 			);
-			name = _on_after_build_executable;
-			outputFileListPaths = (
-				"$(SRCROOT)/output.xcfilelist",
-			);
+			name = "Stage Xcode Payload";
 			outputPaths = (
-				"$(WorkspaceDir)/time-$(PLATFORM_MODIFIER)/output-$(CONFIIGURATION)/$(EXECUTABLE_NAME)",
+				"$(BUILT_PRODUCTS_DIR)/app-simple/networking_application/binary",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "$HOME/code/operating_system/tool/bin/_on_after_build_executable\n";
+			shellScript = "\"$SCRIPT_INPUT_FILE_0\" --copy-application-output app-simple/networking_application __implement \"$CONFIGURATION\"\n";
 		};
 		2D064FF558CFF54065F20A21 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;

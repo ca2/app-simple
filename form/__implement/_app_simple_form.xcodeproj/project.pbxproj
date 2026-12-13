@@ -54,6 +54,10 @@
 		D21C5115F4BE042C43914682 /* libwrite_text_quartz2d.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = F0F4D8173AA110C9DB5CBF4E /* libwrite_text_quartz2d.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		577D46695785FD283B9B4D17 /* liboperating_ambient_macos.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = EEAAE7E128CC513F7DD40883 /* liboperating_ambient_macos.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		F3D99EBC732E9ABC965824EC /* libnode_macos.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 60C3495FA299D2DC743E89E4 /* libnode_macos.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		13A4D48CDBBA46B283E194F1 /* libappkit.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = B48CFBBF4D19492E94CD8FC0 /* libappkit.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		10FFA1E7B5A240868A95AC49 /* libcore_foundation.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = F60F4DD84E1349F1BC6887BE /* libcore_foundation.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		C00A7885164E43818E3CB244 /* libcore_graphics.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = 21CBCE0144384F6ABD0301D3 /* libcore_graphics.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		2B8A65BB681647BFABAE693B /* libnano2d.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = AE24B564239E4682ABE2735E /* libnano2d.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -283,6 +287,10 @@
 			dstPath = "";
 			dstSubfolderSpec = 6;
 			files = (
+				13A4D48CDBBA46B283E194F1 /* libappkit.dylib in Embed Libraries */,
+				10FFA1E7B5A240868A95AC49 /* libcore_foundation.dylib in Embed Libraries */,
+				C00A7885164E43818E3CB244 /* libcore_graphics.dylib in Embed Libraries */,
+				2B8A65BB681647BFABAE693B /* libnano2d.dylib in Embed Libraries */,
 				BC6FDAB3936848D508CD43C5 /* libinnate_ui_appkit.dylib in Embed Libraries */,
 				0C63948B3476AA5BBD97712F /* libacme_posix.dylib in Embed Libraries */,
 				CF2BC991D407E88433CD433F /* libberg.dylib in Embed Libraries */,
@@ -379,6 +387,10 @@
 		E1FC36CAC77DA283BB3B11E5 /* libidn.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libidn.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		CDBB76E97F20FD0FA50F0DB6 /* libwindowing_macos.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libwindowing_macos.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		60C3495FA299D2DC743E89E4 /* libnode_macos.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libnode_macos.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		B48CFBBF4D19492E94CD8FC0 /* libappkit.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libappkit.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		F60F4DD84E1349F1BC6887BE /* libcore_foundation.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libcore_foundation.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		21CBCE0144384F6ABD0301D3 /* libcore_graphics.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libcore_graphics.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+		AE24B564239E4682ABE2735E /* libnano2d.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; path = libnano2d.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -407,6 +419,10 @@
 		BB4C70CE4056B9E944827319 = {
 			isa = PBXGroup;
 			children = (
+				B48CFBBF4D19492E94CD8FC0 /* libappkit.dylib */,
+				F60F4DD84E1349F1BC6887BE /* libcore_foundation.dylib */,
+				21CBCE0144384F6ABD0301D3 /* libcore_graphics.dylib */,
+				AE24B564239E4682ABE2735E /* libnano2d.dylib */,
 				2BDFA45469D993B70284ED71 /* app_simple_form.xcodeproj */,
 				592C8C4FD74498A3B81C4F5D /* crypto_openssl.xcodeproj */,
 				CA4FF2D1901D52E0D38D0AB2 /* database_sqlite3.xcodeproj */,
@@ -614,7 +630,7 @@
 				CBCB931196E036255DC9BFE5 /* Frameworks */,
 				6355391390C2CE6BBB711312 /* Resources */,
 				259B1918AACB8033A80372A4 /* Embed Libraries */,
-				1D24010A7DB9F50794ADE84F /* _on_after_build_executable */,
+				1D24010A7DB9F50794ADE84F /* Stage Xcode Payload */,
 			);
 			buildRules = (
 			);
@@ -907,30 +923,22 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		1D24010A7DB9F50794ADE84F /* _on_after_build_executable */ = {
+		1D24010A7DB9F50794ADE84F /* Stage Xcode Payload */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
+			files = ();
 			inputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/$(EXECUTABLE_FOLDER_PATH)/$(EXECUTABLE_NAME)",
-				"$(WorkspaceDir)/output_copy.txt",
-				"$(SRCROOT)/input.xcfilelist",
-				$HOME/code/operating_system/tool/bin/application_build_helper,
-				$HOME/code/operating_system/tool/bin/_on_after_build_executable,
+				"$(WorkspaceDir)/../operating_system/tool/bin/application_build_helper",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)",
 			);
-			name = _on_after_build_executable;
-			outputFileListPaths = (
-				"$(SRCROOT)/output.xcfilelist",
-			);
+			name = "Stage Xcode Payload";
 			outputPaths = (
-				"$(WorkspaceDir)/time-$(PLATFORM_MODIFIER)/output-$(CONFIIGURATION)/$(EXECUTABLE_NAME)",
+				"$(BUILT_PRODUCTS_DIR)/app-simple/form/binary",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "$HOME/code/operating_system/tool/bin/_on_after_build_executable\n";
+			shellScript = "\"$SCRIPT_INPUT_FILE_0\" --copy-application-output app-simple/form __implement \"$CONFIGURATION\"\n";
 		};
 		08478B9AC5B629040617D580 /* _on_before_build_executable */ = {
 			isa = PBXShellScriptBuildPhase;

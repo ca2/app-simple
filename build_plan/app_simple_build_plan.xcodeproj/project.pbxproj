@@ -48,6 +48,8 @@
 		F491DC23882B144B8ED63B05 /* render_box.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6DC1DD18ED86A6FED806C565 /* render_box.cpp */; };
 		79330A3AF1DBF5E38B1BCF9F /* render_circle_path.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 481E8CD1C904DE6B3325DA76 /* render_circle_path.cpp */; };
 		E359202F32D2F565906C42B6 /* platform.h in Headers */ = {isa = PBXBuildFile; fileRef = 7CFB5BE5E2C171BBFC1AC44D /* platform.h */; };
+		EC58AAD2158943CEAF0D93B0 /* build_plan_layout.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6DA51FF04CE348DC880EBB74 /* build_plan_layout.cpp */; };
+		6A8396A0F19A478B825AAF5C /* build_plan_layout.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6DA51FF04CE348DC880EBB74 /* build_plan_layout.cpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -114,6 +116,7 @@
 		D37A7081224646480919A202 /* libios_app_simple_build_plan.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libios_app_simple_build_plan.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		13FDE61C96EBDD844FF5E055 /* libapp_simple_build_plan.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = libapp_simple_build_plan.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		7CFB5BE5E2C171BBFC1AC44D /* platform.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = platform.h; sourceTree = "<group>"; };
+		6DA51FF04CE348DC880EBB74 /* build_plan_layout.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = build_plan_layout.cpp; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -157,6 +160,7 @@
 		2A3246EF81C9C3E91344CF41 = {
 			isa = PBXGroup;
 			children = (
+				6DA51FF04CE348DC880EBB74 /* build_plan_layout.cpp */,
 				17714C58F6F6073395126170 /* berg.xcodeproj */,
 				1F3F171C2E5DA72E3D9ACFB1 /* simple_build_plan */,
 				993A31E81E8C23BBBE5C5893 /* Products */,
@@ -328,7 +332,7 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(WorkspaceDir)/time-$(PLATFORM_MODIFIER)/output-$(CONFIIGURATION)/$(EXECUTABLE_NAME)",
+				"$(WorkspaceDir)/build/$(PLATFORM_MODIFIER)/$(CONFIIGURATION)/$(EXECUTABLE_NAME)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -341,6 +345,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EC58AAD2158943CEAF0D93B0 /* build_plan_layout.cpp in Sources */,
 				6B62F24EA52AC9D4D9DCFCA6 /* _factory.cpp in Sources */,
 				78B4FC039BC1CC3537A4AC52 /* render.cpp in Sources */,
 				A43D9894C3A038FD3D786D8D /* render_arcs.cpp in Sources */,
@@ -361,6 +366,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6A8396A0F19A478B825AAF5C /* build_plan_layout.cpp in Sources */,
 				79330A3AF1DBF5E38B1BCF9F /* render_circle_path.cpp in Sources */,
 				9FA8B23C16402811EA52E874 /* render_arcs.cpp in Sources */,
 				7B26C1EB7927CC344AF83455 /* _factory.cpp in Sources */,

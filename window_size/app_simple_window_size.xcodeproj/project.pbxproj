@@ -13,7 +13,6 @@
 		427941FD1B20867F327442E5 /* application.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 958632E0D040323E85BC4BF0 /* application.cpp */; };
 		22231E79E8F7C19220376867 /* document.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FB653E28DE5A599C689CA050 /* document.cpp */; };
 		0A7C987563345BD84B96BF83 /* main_frame.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C735B3BBD1B0F8B884B3B7E7 /* main_frame.cpp */; };
-		75785CF55E796AD468046088 /* impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A6875EF1741892A2728709B0 /* impact.cpp */; };
 		0CB3C11CDC60F403A70926D3 /* _.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5B0C0AD1B19961007B605270 /* _.cpp */; };
 		C50BC75E0C30BC7503819733 /* libacme.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 851ECA3884D0DA20D3FFEA5D /* libacme.dylib */; };
 		315DBE8CEC416083D86B652A /* libapex.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = B8A0B016704EE02D715F4C62 /* libapex.dylib */; };
@@ -21,7 +20,6 @@
 		08BDBA4B58574EFF94266C86 /* libaura.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = 093C87C45C12B5E868AC72F0 /* libaura.dylib */; };
 		8CE41AD8F8EED7008450DA96 /* libaxis.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = B7E5504E6F94E268B187C9DF /* libaxis.dylib */; };
 		46766D118515ABA4C7ECD494 /* libberg.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = EAD5286EB5D5D654BD336C67 /* libberg.dylib */; };
-		1473007F25F15E1CA87F48AF /* impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A6875EF1741892A2728709B0 /* impact.cpp */; };
 		4151570141B0D8630DAF4139 /* main_frame.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C735B3BBD1B0F8B884B3B7E7 /* main_frame.cpp */; };
 		B229CC13F249125471E18EAD /* document.h in Headers */ = {isa = PBXBuildFile; fileRef = 62E69C066DBCBA0380CC8095 /* document.h */; };
 		2EC8F8DF5CE4BCABD28BF9A3 /* application.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 958632E0D040323E85BC4BF0 /* application.cpp */; };
@@ -31,6 +29,12 @@
 		F19EA4E1E3D0CBF66CAACDDF /* application.h in Headers */ = {isa = PBXBuildFile; fileRef = C031BC1B433872C1AC904D70 /* application.h */; };
 		3224ECA570DD8F9594E3E389 /* platform.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D151CA3ED4816845EAE4F7FC /* platform.cpp */; };
 		5FE3BD1BCF17FF88D92728BE /* platform.h in Headers */ = {isa = PBXBuildFile; fileRef = 815FE09188DC74CC1C221ACE /* platform.h */; };
+		76D35A058F2643358207F7BC /* split_impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1496E778BDA44A8B27D8FFC /* split_impact.cpp */; };
+		7EE2F7E8818A43A887C0285A /* split_impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B1496E778BDA44A8B27D8FFC /* split_impact.cpp */; };
+		03198091CFF64C11B7A61200 /* window_list_box_impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C43E4B225A204F6A9894EC4B /* window_list_box_impact.cpp */; };
+		E4E7ABA859354187B44CC4F9 /* window_list_box_impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C43E4B225A204F6A9894EC4B /* window_list_box_impact.cpp */; };
+		A3CD0BFD3D384F008A46F565 /* window_size_list_box_impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DCC8FB2F28DA4C0EA2E9A605 /* window_size_list_box_impact.cpp */; };
+		6C1B440EB0454115A92AE054 /* window_size_list_box_impact.cpp in Sources */ = {isa = PBXBuildFile; fileRef = DCC8FB2F28DA4C0EA2E9A605 /* window_size_list_box_impact.cpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -100,6 +104,9 @@
 		E473D3746DFEEE6F51EE2836 /* libapp_simple_window_size.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = libapp_simple_window_size.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		D151CA3ED4816845EAE4F7FC /* platform.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = platform.cpp; sourceTree = "<group>"; };
 		815FE09188DC74CC1C221ACE /* platform.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = platform.h; sourceTree = "<group>"; };
+		B1496E778BDA44A8B27D8FFC /* split_impact.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = split_impact.cpp; sourceTree = SOURCE_ROOT; };
+		C43E4B225A204F6A9894EC4B /* window_list_box_impact.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = window_list_box_impact.cpp; sourceTree = SOURCE_ROOT; };
+		DCC8FB2F28DA4C0EA2E9A605 /* window_size_list_box_impact.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = window_size_list_box_impact.cpp; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +150,9 @@
 		10F07978E1964654D35552CF = {
 			isa = PBXGroup;
 			children = (
+				DCC8FB2F28DA4C0EA2E9A605 /* window_size_list_box_impact.cpp */,
+				C43E4B225A204F6A9894EC4B /* window_list_box_impact.cpp */,
+				B1496E778BDA44A8B27D8FFC /* split_impact.cpp */,
 				38B59D0A24AE6DCCA985D1E7 /* berg.xcodeproj */,
 				2F4DC32902CAEC12407197E1 /* simple_application */,
 				0F172C718C9BAD3385BF6345 /* Products */,
@@ -302,7 +312,7 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(WorkspaceDir)/time-$(PLATFORM_MODIFIER)/output-$(CONFIIGURATION)/$(EXECUTABLE_NAME)",
+				"$(WorkspaceDir)/build/$(PLATFORM_MODIFIER)/$(CONFIIGURATION)/$(EXECUTABLE_NAME)",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -315,11 +325,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A3CD0BFD3D384F008A46F565 /* window_size_list_box_impact.cpp in Sources */,
+				03198091CFF64C11B7A61200 /* window_list_box_impact.cpp in Sources */,
+				76D35A058F2643358207F7BC /* split_impact.cpp in Sources */,
 				427941FD1B20867F327442E5 /* application.cpp in Sources */,
 				22231E79E8F7C19220376867 /* document.cpp in Sources */,
 				0A7C987563345BD84B96BF83 /* main_frame.cpp in Sources */,
 				0CB3C11CDC60F403A70926D3 /* _.cpp in Sources */,
-				75785CF55E796AD468046088 /* impact.cpp in Sources */,
 				6F82756851775EF3DCAC7F6B /* platform.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -328,8 +340,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6C1B440EB0454115A92AE054 /* window_size_list_box_impact.cpp in Sources */,
+				E4E7ABA859354187B44CC4F9 /* window_list_box_impact.cpp in Sources */,
+				7EE2F7E8818A43A887C0285A /* split_impact.cpp in Sources */,
 				4151570141B0D8630DAF4139 /* main_frame.cpp in Sources */,
-				1473007F25F15E1CA87F48AF /* impact.cpp in Sources */,
 				D457C800508208F17A36C255 /* document.cpp in Sources */,
 				39F99108D07832A6D4814EC6 /* _.cpp in Sources */,
 				3224ECA570DD8F9594E3E389 /* platform.cpp in Sources */,
