@@ -4,7 +4,10 @@
 #include "SocketListener.h"
 #include "Socket.h"
 #include "RPCProg.h"
+#if defined(WIN32)
 #include <windows.h>
+#endif
+
 
 #define PROG_NUM 10
 

@@ -9,6 +9,8 @@ list(APPEND library_source
    #_factory.cpp
    application.cpp
    application.h
+   build_plan_layout.cpp
+   build_plan_layout.h
    document.cpp
    document.h
    platform.cpp
