@@ -22,18 +22,18 @@ list(APPEND library_source
    frame.h
    impact.cpp
    impact.h
-   incoming_socket_thread.cpp
-   incoming_socket_thread.h
-   incoming_socket.cpp
-   incoming_socket.h
+   #incoming_socket_thread.cpp
+   #incoming_socket_thread.h
+   #incoming_socket.cpp
+   #incoming_socket.h
    main_document.cpp
    main_document.h
    main_frame.cpp
    main_frame.h
    main_impact.cpp
    main_impact.h
-   socket.cpp
-   socket.h
+   #socket.cpp
+   #socket.h
    tab_impact.cpp
    tab_impact.h
    )
@@ -45,7 +45,7 @@ endif ()
 
 
 add_library(${PROJECT_NAME} SHARED ${library_source})
-add_library(static_${PROJECT_NAME} STATIC ${library_source})
+#add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
 
 
@@ -68,7 +68,7 @@ add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE platform.h)
-target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
+#target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
 
 
 
@@ -84,7 +84,7 @@ list(APPEND library_references
    )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
+#target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
 
 
 if(${WIN32})
@@ -139,17 +139,8 @@ list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR}/..)
 list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${library_include_directories})
-target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_directories})
+#target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_directories})
 
-
-
-
-list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR})
-list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR}/..)
-list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR}/../..)
-
-target_include_directories(${PROJECT_NAME} PRIVATE ${library_include_directories})
-target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_directories})
 
 
 
