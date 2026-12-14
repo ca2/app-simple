@@ -124,7 +124,7 @@ CNFS3Prog::CNFS3Prog(nfs * pnfs) : CRPCProg(pnfs)
 {
     m_nUID = m_nGID = 0;
 
-    m_pmutexCleanup = m_pnfs->node()->create_mutex();
+    m_pmutexCleanup = m_pnfs->create_newø<::parallelization::mutex>();
     m_hThreadCleanup = (HANDLE)_beginthreadex(NULL, 0, NFS3ProcCleanupThreadProc, this, 0, &m_idThreadCleanup);  //begin thread
 }
 
