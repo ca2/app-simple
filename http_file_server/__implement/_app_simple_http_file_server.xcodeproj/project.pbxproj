@@ -1318,6 +1318,8 @@
 			baseConfigurationReference = 132053DB2FC2548A658421FB /* _____debug_application.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				// Payload staging uses rsync with temporary files inside the output directory.
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = "$(SRCROOT)/macos/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Simple Http File Server";
 				PRODUCT_BUNDLE_IDENTIFIER = "app-simple.http-file-server";
@@ -1329,6 +1331,8 @@
 			baseConfigurationReference = A5BCE0167D741A2E5255D192 /* _____release_application.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				// Payload staging uses rsync with temporary files inside the output directory.
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = "$(SRCROOT)/macos/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Simple Http File Server";
 				PRODUCT_BUNDLE_IDENTIFIER = "app-simple.http-file-server";
