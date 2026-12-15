@@ -909,24 +909,27 @@
 /* Begin PBXShellScriptBuildPhase section */
 		6AB22105C7F8E0E0FBCB06F1 /* Stage Xcode Payload */ = {
 			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
+			dependencyFile = "$(DERIVED_FILE_DIR)/stage_xcode_payload.d";
 			files = ();
 			inputPaths = (
 				"$(WorkspaceDir)/../operating_system/tool/bin/application_build_helper",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)",
 			);
 			name = "Stage Xcode Payload";
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/stage_xcode_payload.stamp",
 				"$(BUILT_PRODUCTS_DIR)/app-simple/about_the_operating_system/binary",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"$SCRIPT_INPUT_FILE_0\" --copy-application-output app-simple/about_the_operating_system __implement \"$CONFIGURATION\"\n";
+			shellScript = "set -eu\n\"$SCRIPT_INPUT_FILE_0\" --copy-application-output app-simple/about_the_operating_system __implement \"$CONFIGURATION\"\nmkdir -p \"$DERIVED_FILE_DIR\"\ndepfile=\"$DERIVED_FILE_DIR/stage_xcode_payload.d\"\nesc() { printf '%s' \"$1\" | sed 's/ /\\\\ /g'; }\n{\n  printf '%s:' \"$(esc \"$SCRIPT_OUTPUT_FILE_0\")\"\n  for f in \"$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH\"/*; do\n    [ -e \"$f\" ] && printf ' \\\\\\n  %s' \"$(esc \"$f\")\"\n  done\n  printf '\\n'\n} > \"$depfile\"\ntouch \"$SCRIPT_OUTPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_1\"\n";
 		};
 		1369E9BD0F34BB3D5B480F00 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
+			dependencyFile = "$(DERIVED_FILE_DIR)/_on_before_build_executable.d";
 			files = (
 			);
 			inputFileListPaths = (
@@ -943,13 +946,11 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
-				"$(SRCROOT)/_matter.zip",
-				"$(SRCROOT)/output.xcfilelist",
-				"$(SRCROOT)/input.xcfilelist",
+				"$(DERIVED_FILE_DIR)/_on_before_build_executable.stamp",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "${WorkspaceDir}/../operating_system/tool/bin/_on_before_build_executable\n";
+			shellScript = "set -eu\n${WorkspaceDir}/../operating_system/tool/bin/_on_before_build_executable\nmkdir -p \"$DERIVED_FILE_DIR\"\nesc() { printf '%s' \"$1\" | sed 's/ /\\\\ /g'; }\nprintf '%s: %s\\n' \"$(esc \"$SCRIPT_OUTPUT_FILE_0\")\" \"$(esc \"$SRCROOT/_matter.zip\")\" > \"$DERIVED_FILE_DIR/_on_before_build_executable.d\"\ntouch \"$SCRIPT_OUTPUT_FILE_0\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1208,6 +1209,8 @@
 			baseConfigurationReference = FF0A90E4A93BF6A6813D5106 /* _____debug_application.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				// Payload staging uses rsync with temporary files inside the output directory.
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = "$(SRCROOT)/macos/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Simple Drawing";
 				PRODUCT_BUNDLE_IDENTIFIER = "app-simple.drawing";
@@ -1219,6 +1222,8 @@
 			baseConfigurationReference = A70DA78561BF5613B9C362AE /* _____release_application.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				// Payload staging uses rsync with temporary files inside the output directory.
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = "$(SRCROOT)/macos/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Simple Drawing";
 				PRODUCT_BUNDLE_IDENTIFIER = "app-simple.drawing";
