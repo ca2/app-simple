@@ -42,7 +42,7 @@ namespace app_simple_drawing
 
             ::cast<::draw2d::domain> pdraw2ddomain = m_pimpact->draw2d_domain();
 
-            m_papplication->fork([this, pdraw2ddomain]()
+            platform_application()->fork([this, pdraw2ddomain]()
             {
 
               information() << "drawing3 image: loading matter://pat1.jpg";

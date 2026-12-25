@@ -249,7 +249,7 @@ namespace app_simple_change_grub_default_entry
             if (atomSavedEntry.has_character())
             {
 
-               auto pcontext = m_papplication;
+               auto pcontext = m_pcontext;
 
                auto pathGrubFolder = get_grub_folder_path();
 
@@ -553,7 +553,7 @@ namespace app_simple_change_grub_default_entry
 
       string_array_base straLines;
 
-      auto pcontext = m_papplication;
+      auto pcontext = m_pcontext;
 
       auto pathGrubEnv = get_grubenv_path(pathGrubFolder);
 
