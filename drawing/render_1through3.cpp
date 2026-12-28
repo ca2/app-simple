@@ -23,90 +23,142 @@ namespace app_simple_drawing
 {
 
 
-   void render::_001OnDraw1Through3(::draw2d::graphics_pointer & pdraw2dgraphics)
+   void render::_001OnDraw1Through3(::draw2d::graphics_pointer& pdraw2dgraphics)
    {
-
-      string strFontFamily = get_font();
-
-      auto ppen = createø < ::draw2d::pen >();
-
-      auto pbrush = createø < ::draw2d::brush >();
 
       if (m_iDrawing == 3)
       {
 
-         if (!m_pimage1)
+         if (!m_bImage1Load)
          {
 
-            constructø(m_pimage1);
+            m_bImage1Load = true;
 
-            ::cast<::draw2d::domain> pdraw2ddomain = m_pimpact->draw2d_domain();
+            auto λOnImageLoaded = [this](::image::load_image* ploadimage)
+               {
 
-            m_papplication->fork([this, pdraw2ddomain]()
-            {
+                  auto pimage1 = ploadimage->get_image();
 
-              information() << "drawing3 image: loading matter://pat1.jpg";
+                  information() << "drawing3 image: load returned, ok=" << ::is_ok(pimage1);
 
-               ::image::load_options loadoptions;
-               loadoptions.draw2d_domain = pdraw2ddomain;
-               loadoptions.functionaLoaded.add([this](::image::load_image * ploadimage)
+                  if (::is_ok(pimage1))
                   {
 
-                     auto pimage1 = ploadimage->get_image();
+                     ::pointer<::image::image> pimage2;
 
-                     information() << "drawing3 image: load returned, ok=" << ::is_ok(pimage1);
+                     constructø(pimage2);
 
-                     if (::is_ok(pimage1))
+                     information() << "drawing3 image: copying decoded image";
+
+                     pimage2->copy_from(pimage1);
+
+                     m_pimage1 = pimage1;
+
+                     if (::is_set(pimage2))
                      {
 
-                        ::pointer<::image::image> pimage2;
-
-                        constructø(pimage2);
-
-                        information() << "drawing3 image: copying decoded image";
-
-                        pimage2->copy_from(pimage1);
-
-                        m_pimage1 = pimage1;
-
-                        if (::is_set(pimage2))
                         {
 
-                           {
+                           auto pszImageStage = "mapping grayscale image";
+                           information() << "drawing3 image: " << pszImageStage;
 
-                              auto pszImageStage = "mapping grayscale image";
-                              information() << "drawing3 image: " << pszImageStage;
+                           auto ppixmapImage2 = pimage2->map();
 
-                              auto ppixmapImage2 = pimage2->map();
+                           pszImageStage = "converting image to grayscale";
+                           information() << "drawing3 image: " << pszImageStage;
 
-                              pszImageStage = "converting image to grayscale";
-                              information() << "drawing3 image: " << pszImageStage;
-
-                              ppixmapImage2->transform(e_image_grayscale);
-
-                           }
-
-                           m_pimage2 = pimage2;
-
-                           pimage2->set_ok_flag();
-
-                           m_pimpact->set_need_redraw();
-
-                           m_pimpact->post_redraw();
-
-                           information() << "drawing3 image: ready, redraw posted";
+                           ppixmapImage2->transform(e_image_grayscale);
 
                         }
 
+                        pimage2->set_ok_flag();
+
+                        m_pimage2 = pimage2;
+
+                        m_pimpact->set_need_redraw();
+
+                        m_pimpact->post_redraw();
+
+                        information() << "drawing3 image: ready, redraw posted";
+
                      }
 
+                  }
 
 
-                  } );
 
-               image()->get_image("matter://pat1.jpg", loadoptions);
+               };
 
-            });
+            m_pimpact->post_loaded_image("matter://pat1.jpg", λOnImageLoaded);
+
+
+            //::cast<::draw2d::domain> pdraw2ddomain = m_pimpact->draw2d_domain();
+
+            //m_papplication->fork([this, pdraw2ddomain]()
+            //{
+
+            //  information() << "drawing3 image: loading matter://pat1.jpg";
+
+            //   ::image::load_options loadoptions;
+            //   loadoptions.draw2d_domain = pdraw2ddomain;
+            //   loadoptions.functionaLoaded.add([this](::image::load_image * ploadimage)
+            //      {
+
+            //         auto pimage1 = ploadimage->get_image();
+
+            //         information() << "drawing3 image: load returned, ok=" << ::is_ok(pimage1);
+
+            //         if (::is_ok(pimage1))
+            //         {
+
+            //            ::pointer<::image::image> pimage2;
+
+            //            constructø(pimage2);
+
+            //            information() << "drawing3 image: copying decoded image";
+
+            //            pimage2->copy_from(pimage1);
+
+            //            m_pimage1 = pimage1;
+
+            //            if (::is_set(pimage2))
+            //            {
+
+            //               {
+
+            //                  auto pszImageStage = "mapping grayscale image";
+            //                  information() << "drawing3 image: " << pszImageStage;
+
+            //                  auto ppixmapImage2 = pimage2->map();
+
+            //                  pszImageStage = "converting image to grayscale";
+            //                  information() << "drawing3 image: " << pszImageStage;
+
+            //                  ppixmapImage2->transform(e_image_grayscale);
+
+            //               }
+
+            //               m_pimage2 = pimage2;
+
+            //               pimage2->set_ok_flag();
+
+            //               m_pimpact->set_need_redraw();
+
+            //               m_pimpact->post_redraw();
+
+            //               information() << "drawing3 image: ready, redraw posted";
+
+            //            }
+
+            //         }
+
+
+
+            //      } );
+
+            //   image()->get_image("matter://pat1.jpg", loadoptions);
+
+            //});
 
          }
 
@@ -125,25 +177,29 @@ namespace app_simple_drawing
       rectangle.offset_x(-iSize / 5 * 3);
 
       rectangle.offset_x(iSize / 5 * m_iDrawing);
-      
+
       ::f64_size size(0., 0.);
-      
+
       bool bDrawText = true;
-      
+
       string strTitle;
-      
+
       auto psystem = system();
-      
+
       auto pdraw2d = psystem->draw2d();
-      
+
       auto pwritetext = pdraw2d->write_text();
-      
+
       auto pfont1 = pwritetext->create_font();
-      
+
       auto pfont2 = pwritetext->create_font();
 
-      if(bDrawText)
+      string strFontFamily = get_font();
+
+      if (bDrawText)
       {
+
+         // If it is going to draw text, it needs to create the fonts and measure the text size.
 
          pfont1->create_font(strFontFamily, 100_px, e_font_weight_bold);
 
@@ -151,11 +207,11 @@ namespace app_simple_drawing
 
          strTitle = get_app()->m_textSimple.as_text();
 
-         if(strTitle.is_empty())
+         if (strTitle.is_empty())
          {
-         
+
             strTitle = get_app()->m_textMainTitle.as_text();
-         
+
          }
 
          size = pdraw2dgraphics->get_text_extent(strTitle);
@@ -179,7 +235,7 @@ namespace app_simple_drawing
             {
 
                auto fontsize = ::write_text::font_size(iHeight * 160.0 / dMaxDimension, ::e_unit_pixel);
-               
+
                pfont2->create_font(strFontFamily, fontsize, e_font_weight_bold);
 
             }
@@ -189,127 +245,145 @@ namespace app_simple_drawing
          pdraw2dgraphics->set(pfont2);
 
          size = pdraw2dgraphics->get_text_extent(strTitle);
-            
+
       }
 
       auto echeckSimple = get_app()->m_checkSimple.echeck();
 
-      if (echeckSimple.is_checked())
       {
 
-         ppen->create_null();
+         // Draw the circle with a gradient or pattern brush, depending on the drawing mode and loaded images.
 
-      }
-      else
-      {
+         auto ppenEllipse = createø < ::draw2d::pen >();
 
-         ppen->create_solid(4.0, argb(255, 50, 180, 255));
-
-      }
-
-      if (m_iDrawing == 3 && m_pimage1.ok())
-      {
-
-         pbrush->CreatePatternBrush(m_pimage1);
-
-      }
-      else
-      {
-
-         if (get_app()->m_checkSimple.is_checked())
+         if (echeckSimple.is_checked())
          {
 
-            pbrush->create_solid(argb(255, 255, 255, 200));
+            ppenEllipse->create_null();
 
          }
          else
          {
 
-            pbrush->CreateLinearGradientBrush(rectangle.top_left(), rectangle.bottom_right(), argb(255, 255, 255, 200), argb(255, 255, 125, 100));
+            ppenEllipse->create_solid(4.0, argb(255, 50, 180, 255));
 
          }
 
-      }
+         auto pbrushEllipse = createø < ::draw2d::brush >();
 
-      pdraw2dgraphics->set(ppen);
-
-      pdraw2dgraphics->set(pbrush);
-      
-      //pdraw2dgraphics->draw_ellipse(rectangle);
-      
-      //pdraw2dgraphics->fill_ellipse(rectangle);
-
-      pdraw2dgraphics->ellipse(rectangle);
-
-      ::i32_rectangle rectangleText;
-
-      rectangleText.set_size(size);
-
-      rectangleText.inflate(10, 10);
-
-      rectangleText.Align(e_align_center, rectangle);
-
-      pdraw2dgraphics->set_alpha_mode(::draw2d::e_alpha_mode_blend);
-
-      if (m_iDrawing == 1)
-      {
-
-         pbrush->create_solid(m_hlsText);
-
-      }
-      else if (m_iDrawing == 3)
-      {
-
-         if (get_app()->m_checkSimple.is_checked())
+         if (m_iDrawing == 3 && m_pimage1.ok())
          {
 
-            pbrush->create_solid(m_hlsText);
+            pbrushEllipse->CreatePatternBrush(m_pimage1);
 
          }
          else
          {
 
-            if (m_pimage2.ok())
+            if (get_app()->m_checkSimple.is_checked())
             {
 
-               pbrush->CreatePatternBrush(m_pimage2);
+               pbrushEllipse->create_solid(argb(255, 255, 255, 200));
 
             }
             else
             {
 
-               pbrush->create_solid(m_hlsText);
+               pbrushEllipse->CreateLinearGradientBrush(rectangle.top_left(), rectangle.bottom_right(), argb(255, 255, 255, 200), argb(255, 255, 125, 100));
 
             }
 
          }
 
+         pdraw2dgraphics->set(ppenEllipse);
+
+         pdraw2dgraphics->set(pbrushEllipse);
+
+         //pdraw2dgraphics->draw_ellipse(rectangle);
+
+         //pdraw2dgraphics->fill_ellipse(rectangle);
+
+         pdraw2dgraphics->ellipse(rectangle);
+
       }
-      else
+
       {
 
-         if (get_app()->m_checkSimple.is_checked())
+         // Draw the text with a gradient or solid brush, depending on the drawing mode and loaded images.
+
+         ::i32_rectangle rectangleText;
+
+         rectangleText.set_size(size);
+
+         rectangleText.inflate(10, 10);
+
+         rectangleText.Align(e_align_center, rectangle);
+
+         pdraw2dgraphics->set_alpha_mode(::draw2d::e_alpha_mode_blend);
+
+         auto pbrushText = createø < ::draw2d::brush >();
+
+         if (m_iDrawing == 1)
          {
 
-            pbrush->create_solid(m_hlsText);
+            pbrushText->create_solid(m_hlsText);
+
+         }
+         else if (m_iDrawing == 3)
+         {
+
+            if (get_app()->m_checkSimple.is_checked())
+            {
+
+               pbrushText->create_solid(m_hlsText);
+
+            }
+            else
+            {
+
+               if (m_pimage2.ok())
+               {
+
+                  pbrushText->CreatePatternBrush(m_pimage2);
+
+               }
+               else
+               {
+
+                  pbrushText->create_solid(m_hlsText);
+
+               }
+
+            }
 
          }
          else
          {
 
-            pbrush->CreateLinearGradientBrush(rectangleText.top_left(), rectangleText.bottom_right(), m_hlsText, argb(255, 255, 255, 200));
+            if (get_app()->m_checkSimple.is_checked())
+            {
+
+               pbrushText->create_solid(m_hlsText);
+
+            }
+            else
+            {
+
+               pbrushText->CreateLinearGradientBrush(rectangleText.top_left(), rectangleText.bottom_right(), m_hlsText, argb(255, 255, 255, 200));
+
+            }
 
          }
 
-      }
+         pdraw2dgraphics->set(pbrushText);
 
-      pdraw2dgraphics->set(pbrush);
+         if (bDrawText)
+         {
 
-      if(bDrawText)
-      {
-      
-         pdraw2dgraphics->draw_text(strTitle, rectangleText, e_align_center);
-         
+            pdraw2dgraphics->draw_text(strTitle, rectangleText, e_align_center);
+
+         }
+
       }
 
    }

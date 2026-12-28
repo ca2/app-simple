@@ -48,6 +48,7 @@ namespace app_simple_drawing
       string                              m_strHoverFont;
       int                                 m_iDrawing;
       string_map_base < ::image::image_pointer >      m_pimagemap;
+      bool                                m_bImage1Load;      
       ::image::image_pointer                     m_pimage1;
       ::image::image_pointer                     m_pimage2;
       ::color::hls                        m_hlsText;
