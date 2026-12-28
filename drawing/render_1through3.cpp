@@ -16,9 +16,6 @@
 
 
 
-CLASS_DECL_ACME ::color::color dk_red(); // <3 tbs
-
-
 namespace app_simple_drawing
 {
 
@@ -91,75 +88,6 @@ namespace app_simple_drawing
 
             m_pimpact->post_loaded_image("matter://pat1.jpg", λOnImageLoaded);
 
-
-            //::cast<::draw2d::domain> pdraw2ddomain = m_pimpact->draw2d_domain();
-
-            //m_papplication->fork([this, pdraw2ddomain]()
-            //{
-
-            //  information() << "drawing3 image: loading matter://pat1.jpg";
-
-            //   ::image::load_options loadoptions;
-            //   loadoptions.draw2d_domain = pdraw2ddomain;
-            //   loadoptions.functionaLoaded.add([this](::image::load_image * ploadimage)
-            //      {
-
-            //         auto pimage1 = ploadimage->get_image();
-
-            //         information() << "drawing3 image: load returned, ok=" << ::is_ok(pimage1);
-
-            //         if (::is_ok(pimage1))
-            //         {
-
-            //            ::pointer<::image::image> pimage2;
-
-            //            constructø(pimage2);
-
-            //            information() << "drawing3 image: copying decoded image";
-
-            //            pimage2->copy_from(pimage1);
-
-            //            m_pimage1 = pimage1;
-
-            //            if (::is_set(pimage2))
-            //            {
-
-            //               {
-
-            //                  auto pszImageStage = "mapping grayscale image";
-            //                  information() << "drawing3 image: " << pszImageStage;
-
-            //                  auto ppixmapImage2 = pimage2->map();
-
-            //                  pszImageStage = "converting image to grayscale";
-            //                  information() << "drawing3 image: " << pszImageStage;
-
-            //                  ppixmapImage2->transform(e_image_grayscale);
-
-            //               }
-
-            //               m_pimage2 = pimage2;
-
-            //               pimage2->set_ok_flag();
-
-            //               m_pimpact->set_need_redraw();
-
-            //               m_pimpact->post_redraw();
-
-            //               information() << "drawing3 image: ready, redraw posted";
-
-            //            }
-
-            //         }
-
-
-
-            //      } );
-
-            //   image()->get_image("matter://pat1.jpg", loadoptions);
-
-            //});
-
          }
 
       }
@@ -174,9 +102,9 @@ namespace app_simple_drawing
 
       rectangle.Align(e_align_center, m_rectangle);
 
-      rectangle.offset_x(-iSize / 5 * 3);
+      rectangle.offset_x(-iSize * 3 / 5);
 
-      rectangle.offset_x(iSize / 5 * m_iDrawing);
+      rectangle.offset_x(iSize * m_iDrawing / 5);
 
       ::f64_size size(0., 0.);
 
