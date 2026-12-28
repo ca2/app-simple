@@ -1,14 +1,15 @@
 #include "platform.h"
 #include "FileTable.h"
 #include "NFS3Prog.h"
+#include "database_sqlite3/_.h"
+#include "database_sqlite3/database.h"
 #include <string.h>
 #include <io.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <windows.h>
 #include <sys/stat.h>
-#include <vector>
-#include <algorithm>
+#include <memory>
 #include "tree_path_item.h"
 
 
@@ -134,10 +135,8 @@
 CFileTable::CFileTable()
 {
 
-   m_uNextHandle = 1;
    m_uForcedHandle = 0;
    m_bLoadingTable = false;
-   m_pfileHandles = nullptr;
 
    wchar_t wszProfile[MAX_PATH]{};
    DWORD dwLen = GetEnvironmentVariableW(L"USERPROFILE", wszProfile, MAX_PATH);
@@ -155,7 +154,7 @@ CFileTable::CFileTable()
 
    }
 
-   LoadHandleTable();
+   OpenHandleDatabase();
 
 }
 
@@ -163,14 +162,12 @@ CFileTable::CFileTable()
 CFileTable::~CFileTable()
 {
 
-   if (m_pfileHandles)
-   {
+   ClearHandleTree();
+}
 
-      fclose(m_pfileHandles);
-      m_pfileHandles = nullptr;
 
-   }
-
+void CFileTable::ClearHandleTree()
+{
    // Delete all child subtrees cleanly
    auto children = m_itema;
    m_itema.clear();
@@ -183,6 +180,7 @@ CFileTable::~CFileTable()
 
    }
 
+   m_mapHandleToNode.rehash(0);
 }
 
 
@@ -236,7 +234,9 @@ void CFileTable::LoadHandleTable()
 
    m_bLoadingTable = true;
 
-   FILE * fp = _wfopen(m_wstrHandleFilePath.c_str(), L"rb");
+   std::unique_ptr<FILE, decltype(&fclose)> journal(
+      _wfopen(m_wstrHandleFilePath.c_str(), L"rb"), &fclose);
+   auto * fp = journal.get();
 
    if (fp != nullptr)
    {
@@ -417,143 +417,162 @@ void CFileTable::LoadHandleTable()
 
       }
 
-      fclose(fp);
-
+      if (ferror(fp) != 0 || !bValidVersion)
+      {
+         throw ::exception(error_failed, "Cannot read the NFS handle journal");
+      }
+   }
+   else if (errno != ENOENT)
+   {
+      throw ::exception(error_failed, "Cannot open the NFS handle journal");
    }
 
    m_bLoadingTable = false;
 
-   SaveHandleTableCompact();
-
 }
 
 
-void CFileTable::SaveHandleTableCompact()
+namespace
 {
-
-   if (m_pfileHandles)
+   ::string HandlePath(const ::scoped_string & value)
    {
-
-      fclose(m_pfileHandles);
-      m_pfileHandles = nullptr;
-
+      auto path = NfsProcessPath(::string(value).c_str());
+      if (path.size() == 3 && path[1] == ':' && path[2] == '/')
+      {
+         path.truncate(2);
+      }
+      return path;
    }
 
-   ::wstring wstrTmp = m_wstrHandleFilePath + L".tmp";
-   FILE * fp = _wfopen(wstrTmp.c_str(), L"wb");
-
-   if (fp != nullptr)
+   ::string SqlText(const ::scoped_string & value)
    {
+      ::string escaped(value);
+      escaped.find_replace("'", "''");
+      return "'" + escaped + "'";
+   }
 
-      fprintf(fp, "# v2\n");
+   ::string SqlHandle(::u64 handle)
+   {
+      ::string result;
+      result.formatf("'%llu'", static_cast<unsigned long long>(handle));
+      return result;
+   }
 
-      // Sort by path length so parent nodes are written before children
-      std::vector<std::pair<::string, ::u64>> entries;
-      entries.reserve(m_mapHandleToNode.size());
+   ::string SubtreePredicate(const ::string & path)
+   {
+      const bool trailingSlash = path.ends("/");
+      auto lower = SqlText(trailingSlash ? path : path + "/");
+      auto upper = SqlText(trailingSlash ? path.left(path.size() - 1) + "0" : path + "0");
+      return "(path = " + SqlText(path) + " OR (path >= " + lower + " AND path < " + upper + "))";
+   }
+}
 
-      for (const auto & kv : m_mapHandleToNode)
+
+void CFileTable::ExecuteHandleSql(const ::scoped_string & sql)
+{
+   if (!m_handleDatabase->exec(sql))
+   {
+      throw ::exception(error_failed, "NFS handle database write failed", m_handleDatabase->get_error_message());
+   }
+}
+
+
+void CFileTable::OpenHandleDatabase()
+{
+   auto databasePath = m_wstrHandleFilePath + L".sqlite3";
+   m_handleDatabase = allocateø ::sqlite::database();
+   m_handleDatabase->connect(::string(databasePath));
+   ExecuteHandleSql("PRAGMA busy_timeout=5000");
+   ExecuteHandleSql("PRAGMA cache_size=-8192");
+   ExecuteHandleSql("BEGIN IMMEDIATE");
+   try
+   {
+      ExecuteHandleSql("CREATE TABLE IF NOT EXISTS handles "
+         "(handle TEXT PRIMARY KEY NOT NULL, path TEXT COLLATE NOCASE UNIQUE NOT NULL)");
+      ExecuteHandleSql("CREATE TABLE IF NOT EXISTS handle_migrations (version INTEGER PRIMARY KEY)");
+      auto migrated = m_handleDatabase->query_item("SELECT count(*) FROM handle_migrations WHERE version=1");
+      if (migrated.as_string() != "1")
       {
-
-         if (kv.second != nullptr)
+         LoadHandleTable();
+         for (const auto & [handle, node] : m_mapHandleToNode)
          {
-
-            ::string strPath = NfsProcessPath(kv.second->path().c_str());
-
-            if (strPath.has_character())
+            auto path = HandlePath(node->path().c_str());
+            if (path.has_character())
             {
-
-               entries.push_back({ strPath, kv.first });
-
+               StoreDatabaseHandle(handle, path);
             }
-
          }
-
+         ClearHandleTree();
+         ExecuteHandleSql("INSERT INTO handle_migrations VALUES (1)");
       }
+      ExecuteHandleSql("COMMIT");
+   }
+   catch (...)
+   {
+      m_handleDatabase->exec("ROLLBACK");
+      ClearHandleTree();
+      throw;
+   }
+}
 
-      std::sort(entries.begin(), entries.end(),
-         [](const auto & a, const auto & b) {
-            if (a.first.size() != b.first.size()) return a.first.size() < b.first.size();
-            return a.first < b.first;
-         });
 
-      for (const auto & kv : entries)
+::u64 CFileTable::FindDatabaseHandle(const ::scoped_string & path)
+{
+   auto value = m_handleDatabase->query_item(
+      "SELECT coalesce((SELECT handle FROM handles WHERE path = " + SqlText(path) + "), '0')").as_string();
+   if (value.is_empty())
+   {
+      throw ::exception(error_failed, "NFS handle database lookup failed");
+   }
+   return _strtoui64(value.c_str(), nullptr, 10);
+}
+
+
+::string CFileTable::FindDatabasePath(::u64 handle)
+{
+   auto path = m_handleDatabase->query_item(
+      "SELECT coalesce((SELECT path FROM handles WHERE handle = " + SqlHandle(handle) + "), char(1))").as_string();
+   if (path.is_empty())
+   {
+      throw ::exception(error_failed, "NFS handle database lookup failed");
+   }
+   return path == "\x01" ? ::string() : path;
+}
+
+
+void CFileTable::StoreDatabaseHandle(::u64 handle, const ::scoped_string & path)
+{
+   ExecuteHandleSql("INSERT INTO handles (handle, path) VALUES (" + SqlHandle(handle) + ", " + SqlText(path) + ")");
+}
+
+
+void CFileTable::DeleteDatabaseSubtree(const ::scoped_string & path)
+{
+   ExecuteHandleSql("DELETE FROM handles WHERE " + SubtreePredicate(::string(path)));
+}
+
+
+void CFileTable::RenameDatabaseSubtree(const ::scoped_string & from, const ::scoped_string & to)
+{
+   ::string oldPath(from);
+   ::string newPath(to);
+   ExecuteHandleSql("BEGIN IMMEDIATE");
+   try
+   {
+      if (_stricmp(oldPath.c_str(), newPath.c_str()) != 0)
       {
-
-         fprintf(fp, "A %llu %s\n", (unsigned long long)kv.second, kv.first.c_str());
-
+         DeleteDatabaseSubtree(newPath);
       }
-
-      fflush(fp);
-      fclose(fp);
-
-      MoveFileExW(wstrTmp.c_str(), m_wstrHandleFilePath.c_str(), MOVEFILE_REPLACE_EXISTING);
-
+      auto oldSql = SqlText(oldPath);
+      ExecuteHandleSql("UPDATE handles SET path = " + SqlText(newPath)
+         + " || substr(path, length(" + oldSql + ") + 1) WHERE " + SubtreePredicate(oldPath));
+      ExecuteHandleSql("COMMIT");
    }
-
-   m_pfileHandles = _wfopen(m_wstrHandleFilePath.c_str(), L"ab");
-
-}
-
-
-void CFileTable::PersistAdd(::u64 handle, const ::scoped_string & scopedstrPath)
-{
-
-   if (m_bLoadingTable || !m_pfileHandles)
+   catch (...)
    {
-
-      return;
-
+      m_handleDatabase->exec("ROLLBACK");
+      throw;
    }
-
-   ::string strPath = NfsProcessPath(::string(scopedstrPath).c_str());
-
-   if (strPath.has_character())
-   {
-
-      fprintf(m_pfileHandles, "A %llu %s\n", (unsigned long long)handle, strPath.c_str());
-      fflush(m_pfileHandles);
-
-   }
-
-}
-
-
-void CFileTable::PersistRename(::u64 handle, const ::scoped_string & scopedstrNewPath)
-{
-
-   if (m_bLoadingTable || !m_pfileHandles)
-   {
-
-      return;
-
-   }
-
-   ::string strPath = NfsProcessPath(::string(scopedstrNewPath).c_str());
-
-   if (strPath.has_character())
-   {
-
-      fprintf(m_pfileHandles, "R %llu %s\n", (unsigned long long)handle, strPath.c_str());
-      fflush(m_pfileHandles);
-
-   }
-
-}
-
-
-void CFileTable::PersistDelete(::u64 handle)
-{
-
-   if (m_bLoadingTable || !m_pfileHandles)
-   {
-
-      return;
-
-   }
-
-   fprintf(m_pfileHandles, "D %llu\n", (unsigned long long)handle);
-   fflush(m_pfileHandles);
-
 }
 
 
@@ -590,7 +609,6 @@ void CFileTable::UnregisterSubtree(tree_path_item<FILE_ITEM> * pitem)
    {
 
       m_mapHandleToNode.erase(handle);
-      PersistDelete(handle);
 
    }
 
@@ -602,17 +620,64 @@ void CFileTable::UnregisterSubtree(tree_path_item<FILE_ITEM> * pitem)
 file_handle CFileTable::get_file_handle(const ::scoped_string & scopedstr)
 {
 
-   auto pitem = get_item(scopedstr);
-
-   if (pitem == NULL)
+   std::lock_guard lock(m_handleMutex);
+   auto path = HandlePath(scopedstr);
+   if (path.is_empty())
    {
-
       return {};
-
    }
 
-   return pitem->m_t.handle;
+   file_handle handle;
+   handle.m_ll = FindDatabaseHandle(path);
+   if (handle.m_ll == 0)
+   {
+      ExecuteHandleSql("BEGIN IMMEDIATE");
+      try
+      {
+         handle.m_ll = FindDatabaseHandle(path);
+         if (handle.m_ll == 0)
+         {
+            handle.m_ll = available_handle(path);
+            StoreDatabaseHandle(handle.m_ll, path);
+         }
+         ExecuteHandleSql("COMMIT");
+      }
+      catch (...)
+      {
+         m_handleDatabase->exec("ROLLBACK");
+         throw;
+      }
+   }
+   return handle;
+}
 
+
+::u64 CFileTable::get_file_id(const ::scoped_string & scopedstr)
+{
+   std::lock_guard lock(m_handleMutex);
+   auto strPath = HandlePath(scopedstr);
+   if (strPath.is_empty())
+   {
+      return 0;
+   }
+
+   if (auto handle = FindDatabaseHandle(strPath))
+   {
+      return handle;
+   }
+
+   return available_handle(strPath);
+}
+
+
+::u64 CFileTable::available_handle(const ::scoped_string & scopedstrPath)
+{
+   auto handle = HashPath64(scopedstrPath);
+   while (handle < 0x10000ULL || (m_bLoadingTable ? m_mapHandleToNode.find(handle) != m_mapHandleToNode.end() : FindDatabasePath(handle).has_character()))
+   {
+      handle++;
+   }
+   return handle;
 }
 
 
@@ -622,20 +687,11 @@ tree_path_item <FILE_ITEM> * CFileTable::create_new_tree_path_item(tree_path_ite
    auto pitem = new tree_path_item <FILE_ITEM>(pitemParent, scopedstr);
 
    ::string strFullPath = NfsProcessPath(pitem->path().c_str());
-   ::u64 handle = (m_uForcedHandle != 0) ? m_uForcedHandle : HashPath64(strFullPath);
-
-   // Resolve any rare 64-bit hash collision
-   while (m_uForcedHandle == 0 && (handle < 0x10000ULL || m_mapHandleToNode.find(handle) != m_mapHandleToNode.end()))
-   {
-
-      handle++;
-
-   }
+   ::u64 handle = m_uForcedHandle != 0 ? m_uForcedHandle : available_handle(strFullPath);
 
    pitem->m_t.handle.m_ll = handle;
    m_mapHandleToNode[handle] = pitem;
 
-   PersistAdd(handle, strFullPath);
 
    return pitem;
 
@@ -729,26 +785,8 @@ bool CFileTable::_EraseItem(const ::scoped_string & scopedstr)
 
    }
 
-   tree_path_item<FILE_ITEM>* foundDeletedItem = CFileTree::find_item(strPath);
-
-   if (foundDeletedItem != NULL && foundDeletedItem != this)
-   {
-
-      if (foundDeletedItem->m_pitemParent)
-      {
-
-         foundDeletedItem->m_pitemParent->erase_child(foundDeletedItem);
-
-      }
-
-      UnregisterSubtree(foundDeletedItem);
-
-      return true;
-
-   }
-
-   return false;
-
+   DeleteDatabaseSubtree(strPath);
+   return true;
 }
 
 
@@ -765,48 +803,7 @@ void CFileTable::_RenameItem(const ::scoped_string & scopedstrFrom, const ::scop
 
    }
 
-   auto * pFrom = CFileTree::find_item(strFrom);
-
-   if (!pFrom || pFrom == this)
-   {
-
-      return;
-
-   }
-
-   // If destination already exists in the tree (and is not the same node), remove it
-   auto * pExistingTo = CFileTree::find_item(strTo);
-
-   if (pExistingTo && pExistingTo != pFrom && pExistingTo != this)
-   {
-
-      if (pExistingTo->m_pitemParent)
-      {
-
-         pExistingTo->m_pitemParent->erase_child(pExistingTo);
-
-      }
-
-      UnregisterSubtree(pExistingTo);
-
-   }
-
-   auto iSlash = strTo.rear_find_index('/');
-   ::string strNewParent;
-   ::string strNewName;
-   if (iSlash >= 0) {
-      strNewParent = strTo.left(iSlash);
-      strNewName = strTo.substr(iSlash + 1);
-   } else {
-      strNewName = strTo;
-   }
-
-   auto * pNewParent = strNewParent.has_character() ? CFileTree::get_item(strNewParent) : static_cast<tree_path_item<FILE_ITEM>*>(this);
-
-   CFileTree::reparent_item(pFrom, pNewParent, strNewName);
-
-   PersistRename(pFrom->m_t.handle.m_ll, strTo);
-
+   RenameDatabaseSubtree(strFrom, strTo);
 }
 
 
@@ -851,22 +848,14 @@ tree_path_item<FILE_ITEM> * CFileTable::get_item_by_path(const ::scoped_string &
 ::file::path CFileTable::GetFilePath(file_handle handle)
 {
 
-   auto pitem = get_item_by_handle(handle.m_ll);
-
-   if (!pitem)
-   {
-
-      return {};
-
-   }
-
-   return pitem->path();
-
+   std::lock_guard lock(m_handleMutex);
+   return handle.m_ll ? FindDatabasePath(handle.m_ll) : ::string();
 }
 
 
 int CFileTable::RenameFile(const ::scoped_string & scopedstrFrom, const ::scoped_string & scopedstrTo)
 {
+   std::lock_guard lock(m_handleMutex);
 
    auto strPathFrom = NfsProcessPath(::string(scopedstrFrom).c_str());
    auto strPathTo = NfsProcessPath(::string(scopedstrTo).c_str());
@@ -947,6 +936,7 @@ int CFileTable::RenameDirectory(const ::scoped_string & scopedstrFrom, const ::s
 
 bool CFileTable::EraseFile(const ::scoped_string & scopedstr)
 {
+   std::lock_guard lock(m_handleMutex);
 
    auto strPath = NfsProcessPath(::string(scopedstr).c_str());
 
@@ -999,6 +989,7 @@ bool CFileTable::EraseFile(const ::scoped_string & scopedstr)
 
 int CFileTable::EraseFolder(const ::scoped_string & scopedstr)
 {
+   std::lock_guard lock(m_handleMutex);
 
    auto strPath = NfsProcessPath(::string(scopedstr).c_str());
 

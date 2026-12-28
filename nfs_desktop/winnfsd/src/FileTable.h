@@ -6,8 +6,10 @@
 #include "tree_path_item.h"
 #include "OutputStream.h"
 #include <unordered_map>
+#include <mutex>
 #include <stdio.h>
 class nfs_fh3;
+namespace sqlite { class database; }
 struct FILE_ITEM
 {
    ::string m_strName;
@@ -84,12 +86,17 @@ public:
    virtual tree_path_item <FILE_ITEM> * create_new_tree_path_item(tree_path_item<FILE_ITEM> * pitemParent, const ::scoped_string & scopedstr) override;
 
    void LoadHandleTable();
-   void SaveHandleTableCompact();
-   void PersistAdd(::u64 handle, const ::scoped_string & scopedstrPath);
-   void PersistRename(::u64 handle, const ::scoped_string & scopedstrNewPath);
-   void PersistDelete(::u64 handle);
+   void OpenHandleDatabase();
+   void ClearHandleTree();
+   void ExecuteHandleSql(const ::scoped_string & sql);
+   ::u64 FindDatabaseHandle(const ::scoped_string & path);
+   ::string FindDatabasePath(::u64 handle);
+   void StoreDatabaseHandle(::u64 handle, const ::scoped_string & path);
+   void DeleteDatabaseSubtree(const ::scoped_string & path);
+   void RenameDatabaseSubtree(const ::scoped_string & from, const ::scoped_string & to);
    void UnregisterSubtree(tree_path_item<FILE_ITEM> * pitem);
    static ::u64 HashPath64(const ::scoped_string & scopedstrPath);
+   ::u64 available_handle(const ::scoped_string & scopedstrPath);
 
    ::string get_path_by_handle(::u64 handle);
    tree_path_item<FILE_ITEM>* find_item_by_path(const ::scoped_string & scopedstr);
@@ -100,11 +107,11 @@ public:
 
 
    std::unordered_map<::u64, tree_path_item<FILE_ITEM>*> m_mapHandleToNode;
-   ::u64 m_uNextHandle = 1;
    ::u64 m_uForcedHandle = 0;
    bool m_bLoadingTable = false;
    ::wstring m_wstrHandleFilePath;
-   FILE * m_pfileHandles = nullptr;
+   ::pointer<::sqlite::database> m_handleDatabase;
+   std::mutex m_handleMutex;
 
    tree_path_item<FILE_ITEM>* get_item_by_handle(::u64 handle);
 
@@ -112,6 +119,7 @@ public:
    bool FileExists(const ::scoped_string & scopedstr);
    tree_path_item<FILE_ITEM> * get_item_by_path(const ::scoped_string & scopedstr);
    file_handle get_file_handle(const ::scoped_string & scopedstr);
+   ::u64 get_file_id(const ::scoped_string & scopedstr);
    ::file::path GetFilePath(file_handle handle);
    int RenameFile(const ::scoped_string & scopedstrFrom, const ::scoped_string & scopedstrTo);
    int RenameDirectory(const ::scoped_string & scopedstrFrom, const ::scoped_string & scopedstrTo);

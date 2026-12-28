@@ -1412,7 +1412,7 @@ nfsstat3 CNFS3Prog::ProcedureREADDIR(void)
 
                     Write(&bFollows); //value follows
                     sprintf_s(filePath, "%s/%s", cStr, strName.c_str());
-                    fileid = get_file_handle(filePath).m_ll;
+                    fileid = m_pfiletable->get_file_id(filePath);
                     Write(&fileid); //file id
                     name.Set(strName);
                     Write(&name); //name
