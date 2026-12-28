@@ -300,8 +300,8 @@ namespace app_simple_build_plan
          earthtimeNow.day(), earthtimeNow.hour(), earthtimeNow.minute());
       ::file::path pathSendB = "google-drive://application/app-simple/build_plan/collection/" + m_strId + "_"+strDate+".build_plan/part1.txt";
 
-      auto pathProcessedSend = m_papplication->defer_process_path(pathSend);
-      auto pathProcessedSendB = m_papplication->defer_process_path(pathSendB);
+      auto pathProcessedSend = m_pcontext->defer_process_path(pathSend);
+      auto pathProcessedSendB = m_pcontext->defer_process_path(pathSendB);
 
       file()->put_text(pathSend, str);
       file()->put_text(pathSendB, str);
@@ -401,7 +401,7 @@ namespace app_simple_build_plan
 
       ::file::path path = "google-drive://application/app-simple/build_plan/" + m_strId + ".build_plan_spreadsheet_export";
 
-      auto pathProcessed = m_papplication->defer_process_path(path);
+      auto pathProcessed = m_pcontext->defer_process_path(path);
 
       ::pointer_array<string_array> str2aCommaSeparated;
 
