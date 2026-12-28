@@ -15,8 +15,15 @@ list(APPEND library_source
         platform.h
         main_frame.cpp
         main_frame.h
-        impact.cpp
-        impact.h)
+#        impact.cpp
+#        impact.h
+        split_impact.cpp
+        split_impact.h
+        window_list_box_impact.cpp
+        window_list_box_impact.h
+        window_size_list_box_impact.cpp
+        window_size_list_box_impact.h
+)
 
 
 list(APPEND library_references
@@ -30,7 +37,7 @@ list(APPEND library_references
 
 
 add_library(${PROJECT_NAME} SHARED ${library_source})
-add_library(static_${PROJECT_NAME} STATIC ${library_source})
+#add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
 
 
@@ -52,11 +59,11 @@ add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE platform.h)
-target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
+#target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
 
 
 set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
+#target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
 
 if(${WIN32})
 
@@ -102,7 +109,7 @@ list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR}/..)
 list(APPEND library_include_directories ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${library_include_directories})
-target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_directories})
+#target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_directories})
 
 
 

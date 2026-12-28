@@ -37,7 +37,7 @@ namespace app_simple_about_the_operating_system
 
             constructø(m_pimage1);
 
-            m_papplication->fork([this]()
+            platform_application()->fork([this]()
             {
 
                auto pimage1 = image()->get_image("matter://pat1.jpg");
